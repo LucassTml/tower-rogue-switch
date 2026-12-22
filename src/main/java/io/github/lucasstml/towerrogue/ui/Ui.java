@@ -32,6 +32,9 @@ public final class Ui {
     private Color tipColor;
     private List<String> tipLines;
     private boolean blocked;
+    /** Inside a list: only the part of a widget within it counts, and without the pointer there it is only selectable. */
+    private boolean list, listAway;
+    private double listY, listH;
     /** Button under the mouse, so the hover tick plays once per button. */
     private int hotKey;
     private boolean hotSeen;
@@ -45,7 +48,7 @@ public final class Ui {
         this.time = time;
         this.tipTitle = null;
         this.tipLines = null;
-        this.blocked = false;
+        this.blocked = list = false;
         if (!hotSeen) hotKey = 0;
         hotSeen = false;
     }
@@ -63,9 +66,33 @@ public final class Ui {
         this.blocked = blocked;
     }
 
+    public boolean isBlocked() {
+        return blocked;
+    }
+
+    /** What follows belongs to a list, until {@link #endList}. */
+    public void beginList(double y, double h, boolean pointerInside) {
+        list = true;
+        listAway = !pointerInside;
+        listY = y;
+        listH = h;
+    }
+
+    public void endList() {
+        list = false;
+    }
+
+    /** Like {@link #hover}, for things the stick should not select, such as scroll bars. */
+    public boolean over(double x, double y, double w, double h) {
+        return !blocked && in.mx >= x && in.mx < x + w && in.my >= y && in.my < y + h;
+    }
+
     public boolean hover(double x, double y, double w, double h) {
         if (blocked || in.mx == -1000) return false;
-        focus.seen(x, y, w, h);
+        if (list) {
+            if (Math.min(y + h, listY + listH) - Math.max(y, listY) >= 10) focus.seen(x, y, w, h, true);
+            if (listAway) return false;
+        } else focus.seen(x, y, w, h, false);
         return in.mx >= x && in.mx < x + w && in.my >= y && in.my < y + h;
     }
 

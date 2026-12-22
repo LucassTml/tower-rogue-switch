@@ -32,12 +32,15 @@ final class Sabotage {
     }
 
     private static List<Tower> towersIn(Battle b, double x, double y, double radius) {
-        List<Tower> out = new ArrayList<>();
-        for (Tower t : b.towers()) {
+        List<Tower> all = b.towers(), out = null; // Asked by whole crowds every tick, mostly for nothing
+        for (int i = 0, n = all.size(); i < n; i++) {
+            Tower t = all.get(i);
             double dx = t.x() - x, dy = t.y() - y;
-            if (dx * dx + dy * dy <= radius * radius) out.add(t);
+            if (dx * dx + dy * dy > radius * radius) continue;
+            if (out == null) out = new ArrayList<>();
+            out.add(t);
         }
-        return out;
+        return out == null ? List.of() : out;
     }
 
     /** Takes mana along when it gets through. */
@@ -191,6 +194,7 @@ final class Sabotage {
             timer -= dt;
             if (timer > 0 || e.status.frozen() || e.hidden > 0) return;
             List<Tower> near = towersIn(b, e.x, e.y, range);
+            if (near.isEmpty()) return;
             near.removeIf(t -> t.disabled() > 0);
             if (near.isEmpty()) return;
             timer = interval;

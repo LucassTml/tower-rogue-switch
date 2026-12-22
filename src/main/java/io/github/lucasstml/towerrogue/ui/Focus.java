@@ -13,26 +13,38 @@ public final class Focus {
     private static final int MAX = 600;
     /** x, y, w, h of what the last whole frame asked about, and of the frame being drawn. */
     private double[] now = new double[MAX * 4], next = new double[MAX * 4];
+    /** Whether each of them is part of the list that scrolls. */
+    private boolean[] in = new boolean[MAX], nextIn = new boolean[MAX];
     private int count, filling;
     private boolean board, boardNext;
-    /** The frame was scrollable here (Scroll areas): x, y, w, h. */
-    private final double[] scroll = new double[4], scrollNext = new double[4];
+    /** The list of the frame: x, y, w, h, how far it is scrolled and how far it can be. */
+    private final double[] scroll = new double[6], scrollNext = new double[6];
+    /** How far the list just moved. */
+    private double moved;
+    /** How far the list has to move to show all of the item the stick went to, and some of the one after it. */
+    double reveal;
     /** The highlighted button of the frame ("New run", "Continue"): where a new screen starts. */
     private final double[] main = new double[4], mainNext = new double[4];
     /** What was selected when the pointer last came to rest, to notice that other things took its place. */
     private final double[] rested = new double[4];
     private double hx, hy, hw, hh;
-    private boolean lit;
+    private boolean lit, restedIn;
 
     void frame() {
         double[] t = now;
         now = next;
         next = t;
+        boolean[] b = in;
+        in = nextIn;
+        nextIn = b;
         count = filling;
         filling = 0;
         board = boardNext;
         boardNext = false;
-        System.arraycopy(scrollNext, 0, scroll, 0, 4);
+        boolean same = scrollNext[2] > 0;
+        for (int i = 0; i < 4; i++) same &= scroll[i] == scrollNext[i];
+        moved = same ? scrollNext[4] - scroll[4] : 0;
+        System.arraycopy(scrollNext, 0, scroll, 0, 6);
         scrollNext[2] = 0;
         System.arraycopy(mainNext, 0, main, 0, 4);
         mainNext[2] = 0;
@@ -40,16 +52,17 @@ public final class Focus {
     }
 
     /** Called by widgets that take the mouse this frame. */
-    void seen(double x, double y, double w, double h) {
+    void seen(double x, double y, double w, double h, boolean inList) {
         if (x == BattleScreen.BX && y == BattleScreen.BY && w == BattleScreen.BW && h == BattleScreen.BH) {
             boardNext = true;
             return;
         }
         double cx = x + w / 2, cy = y + h / 2;
-        if (filling == MAX || w < 6 || h < 6 || w >= 700 && h >= 300 || cx < 0 || cy < 0 || cx >= 1280 || cy >= 720) return;
+        if (filling == MAX || w < 6 || h < 6 || w >= 700 && h >= 300 || cx < 0 || cx >= 1280 || !inList && (cy < 0 || cy >= 720)) return;
         for (int i = 0; i < filling; i++) {
             if (Math.abs(next[i * 4] + next[i * 4 + 2] / 2 - cx) < 3 && Math.abs(next[i * 4 + 1] + next[i * 4 + 3] / 2 - cy) < 3) return;
         }
+        nextIn[filling] = inList;
         int o = filling++ * 4;
         next[o] = x;
         next[o + 1] = y;
@@ -71,8 +84,10 @@ public final class Focus {
         rested[2] = 0;
     }
 
-    /** Called by scroll areas and lists that move with the wheel. */
-    public void scrolls(double x, double y, double w, double h) {
+    /** Called by lists: where they are, how far they are scrolled and how far they can be. */
+    public void scrolls(double x, double y, double w, double h, double offset, double max) {
+        scrollNext[4] = offset;
+        scrollNext[5] = max;
         scrollNext[0] = x;
         scrollNext[1] = y;
         scrollNext[2] = w;
@@ -80,7 +95,36 @@ public final class Focus {
     }
 
     boolean scrollable(double x, double y) {
+        return scroll[5] > 0 && inList(x, y);
+    }
+
+    private boolean inList(double x, double y) {
         return scroll[2] > 0 && x >= scroll[0] && x < scroll[0] + scroll[2] && y >= scroll[1] && y < scroll[1] + scroll[3];
+    }
+
+    /** Whether the list under the point goes on in this direction. */
+    boolean more(double x, double y, int dy) {
+        return scrollable(x, y) && (dy > 0 ? scroll[4] < scroll[5] - 1 : scroll[4] > 1);
+    }
+
+    double listTop() {
+        return scroll[1];
+    }
+
+    double listBottom() {
+        return scroll[1] + scroll[3];
+    }
+
+    /** Keeps the pointer on the selected item while its list moves. */
+    void follow(double[] p) {
+        if (moved == 0 || !restedIn || rested[2] == 0) return;
+        rested[1] -= moved;
+        p[1] = visible(rested[1] + rested[3] / 2);
+        hy -= moved;
+    }
+
+    private double visible(double y) {
+        return Math.max(scroll[1] + 4, Math.min(scroll[1] + scroll[3] - 5, y));
     }
 
     /** Large areas that hold other widgets (lists, panels) are not items themselves. */
@@ -93,7 +137,10 @@ public final class Focus {
                 double cx = now[j * 4] + now[j * 4 + 2] / 2, cy = now[j * 4 + 1] + now[j * 4 + 3] / 2;
                 if (j != i && now[j * 4 + 2] * now[j * 4 + 3] < w * h * 0.6 && cx > x && cx < x + w && cy > y && cy < y + h) inside++;
             }
-            if (inside < 2) System.arraycopy(now, i * 4, now, kept++ * 4, 4);
+            if (inside < 2) {
+                in[kept] = in[i];
+                System.arraycopy(now, i * 4, now, kept++ * 4, 4);
+            }
         }
         count = kept;
     }
@@ -113,14 +160,17 @@ public final class Focus {
         for (int i = 0; i < count; i++) {
             int o = i * 4;
             if (x >= now[o] && x < now[o] + now[o + 2] && y >= now[o + 1] && y < now[o + 1] + now[o + 3]
-                    && (best < 0 || now[o + 2] * now[o + 3] < now[best * 4 + 2] * now[best * 4 + 3])) best = i;
+                    && (!in[i] || inList(x, y)) && (best < 0 || now[o + 2] * now[o + 3] < now[best * 4 + 2] * now[best * 4 + 3])) best = i;
         }
         return best;
     }
 
     /** One step in a direction from the pointer p; moves p and returns true, or returns false when nothing lies there. */
     boolean step(int dx, int dy, double[] p) {
+        reveal = 0;
         int from = at(p[0], p[1]);
+        // Up and down stay in a list until its end
+        boolean within = from >= 0 && in[from] && dy != 0 && more(p[0], p[1], dy);
         boolean on = board && from < 0 && onBoard(p[0], p[1]);
         double x, y, w, h;
         if (on) {
@@ -146,7 +196,7 @@ public final class Focus {
         double cx = x + w / 2, cy = y + h / 2, best = Double.MAX_VALUE;
         int hit = -1;
         for (int i = 0; i < count; i++) {
-            if (i == from) continue;
+            if (i == from || within && !in[i]) continue;
             double s = score(dx, dy, cx, cy, x, y, w, h, now[i * 4], now[i * 4 + 1], now[i * 4 + 2], now[i * 4 + 3]);
             if (s < best) {
                 best = s;
@@ -161,6 +211,12 @@ public final class Focus {
         if (hit < 0) return false;
         p[0] = now[hit * 4] + now[hit * 4 + 2] / 2;
         p[1] = now[hit * 4 + 1] + now[hit * 4 + 3] / 2;
+        if (in[hit]) {
+            double top = now[hit * 4 + 1], high = now[hit * 4 + 3], room = Math.max(0, Math.min(high * 0.8, (scroll[3] - high) / 2));
+            if (top - room < scroll[1]) reveal = top - room - scroll[1];
+            else if (top + high + room > scroll[1] + scroll[3]) reveal = top + high + room - scroll[1] - scroll[3];
+            p[1] = visible(p[1]);
+        }
         return true;
     }
 
@@ -196,15 +252,21 @@ public final class Focus {
             i = nearest(p);
             p[0] = now[i * 4] + now[i * 4 + 2] / 2;
             p[1] = now[i * 4 + 1] + now[i * 4 + 3] / 2;
+            if (in[i]) p[1] = visible(p[1]);
         }
-        if (i >= 0) System.arraycopy(now, i * 4, rested, 0, 4);
+        if (i >= 0) keep(i);
     }
 
     /** Remembers the item the stick just moved to. */
     void rest(double[] p) {
         int i = at(p[0], p[1]);
-        if (i >= 0) System.arraycopy(now, i * 4, rested, 0, 4);
+        if (i >= 0) keep(i);
         else rested[2] = 0;
+    }
+
+    private void keep(int i) {
+        System.arraycopy(now, i * 4, rested, 0, 4);
+        restedIn = in[i];
     }
 
     private int nearest(double[] p) {
@@ -243,9 +305,14 @@ public final class Focus {
         hw += (w - hw) * k;
         hh += (h - hh) * k;
         lit = true;
+        double low = 2, high = 718;
+        if (i >= 0 && in[i]) {
+            low = scroll[1];
+            high = scroll[1] + scroll[3];
+        }
         double o = 5 + Math.sin(time * 6) * 1.5;
-        int x0 = (int) Math.round(Math.max(2, hx - o)), y0 = (int) Math.round(Math.max(2, hy - o));
-        int x1 = (int) Math.round(Math.min(1278, hx + hw + o)), y1 = (int) Math.round(Math.min(718, hy + hh + o));
+        int x0 = (int) Math.round(Math.max(2, hx - o)), y0 = (int) Math.round(Math.max(low, hy - o));
+        int x1 = (int) Math.round(Math.min(1278, hx + hw + o)), y1 = (int) Math.round(Math.min(high, hy + hh + o));
         int len = (int) Math.max(8, Math.min(22, Math.min(hw, hh) / 3));
         corners(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, len + 2, 6, new Color(27, 16, 24, 230));
         corners(g, x0, y0, x1, y1, len, 4, Theme.GOLD);

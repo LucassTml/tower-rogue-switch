@@ -30,6 +30,9 @@ final class Console {
     /** Cleans up memory now if it is worth it; the short stop goes unnoticed while a new screen opens. */
     static native void tidy();
 
+    /** The same in the pause after a wave, without writing the log. */
+    static native void breathe();
+
     /** Frees the app file so that an update can take its place. */
     static native void releaseFiles();
 

@@ -21,8 +21,10 @@ final class Pad {
     private static final int[][] KEYS = {
             {Console.B, KeyEvent.VK_ESCAPE}, {Console.PLUS, KeyEvent.VK_ESCAPE}, {Console.MINUS, KeyEvent.VK_H},
             {Console.X, KeyEvent.VK_SPACE}, {Console.X, KeyEvent.VK_ENTER}, {Console.Y, KeyEvent.VK_U},
-            {Console.R, KeyEvent.VK_F}, {Console.L, KeyEvent.VK_P}, {Console.STICK_L, KeyEvent.VK_T},
     };
+    /** L and R: pause and speed in battle, elsewhere the tab before and after. */
+    private static final int[][] FIGHT = {{Console.L, KeyEvent.VK_P}, {Console.R, KeyEvent.VK_F}};
+    private static final int[][] MENU = {{Console.L, KeyEvent.VK_LEFT}, {Console.R, KeyEvent.VK_RIGHT}};
     /** In battle the arrow buttons cast the four powers. */
     private static final int[][] POWERS = {
             {Console.LEFT, KeyEvent.VK_Q}, {Console.UP, KeyEvent.VK_W}, {Console.RIGHT, KeyEvent.VK_E}, {Console.DOWN, KeyEvent.VK_R},
@@ -38,11 +40,14 @@ final class Pad {
     private final Image arrow = io.github.lucasstml.towerrogue.ui.pixel.Cursor.game().picture();
     private Screen screen;
     private Mode mode = Mode.ITEMS;
-    private int held, stepX, stepY, still, lifted;
+    private int held, stepX, stepY, still, lifted, streak;
     private double repeat, wheel, shownX = -1, shownY = -1;
     private boolean down, wantUp, typing;
     private boolean finger, dragging, scrolling;
     private double startX, startY, lastY, since;
+    /** Speed of a list the finger let go of, and whether this touch only stopped one. */
+    private double fling;
+    private boolean caught, gliding;
     /** The tile the shop shortcut left, to go back to; and whether it led to the shop. */
     private double homeX = -1, homeY;
     private boolean shopping;
@@ -67,6 +72,9 @@ final class Pad {
         int pressed = b & ~held, released = held & ~b;
         held = b;
         for (int[] k : KEYS) key(k, pressed, released);
+        // Released in both cases: the screen may have changed in between
+        for (int[] k : FIGHT) key(k, battle ? pressed : 0, released);
+        for (int[] k : MENU) key(k, battle ? 0 : pressed, released);
         if (battle) for (int[] k : POWERS) key(k, pressed, released);
         // ZL held while building keeps the same tower in hand, like Shift.
         key(new int[]{Console.ZL, KeyEvent.VK_SHIFT}, pressed, released);
@@ -74,6 +82,7 @@ final class Pad {
         BattleScreen fight = battle ? app.battleInPlay() : null;
         if (fight == null) shopping = false;
         else shortcuts(fight, pressed);
+        if (mode == Mode.ITEMS) focus.follow(p);
         pointer(dt);
         items(dt, battle ? 0 : b);
         touch(dt);
@@ -97,11 +106,12 @@ final class Pad {
         return true;
     }
 
-    /** ZL: the next tower. Right stick click: the tower shop, and back to the same tile; picking one also goes back. */
+    /** ZL: the next tower. Left stick click: the tower shop, and back to the same tile; picking one also goes back. Right stick click: the tower's priority. */
     private void shortcuts(BattleScreen fight, int pressed) {
         if ((pressed & Console.ZL) != 0 && !fight.building()) go(fight.nextTower(p[0], p[1]));
         boolean inShop = shopping && p[0] >= BattleScreen.BX + BattleScreen.BW;
-        if ((pressed & Console.STICK_R) != 0) {
+        if ((pressed & Console.STICK_R) != 0) fight.nextPriority(p[0], p[1]);
+        if ((pressed & Console.STICK_L) != 0) {
             if (inShop) back();
             else {
                 boolean onBoard = p[0] < BattleScreen.BX + BattleScreen.BW && p[1] >= BattleScreen.BY && p[1] < BattleScreen.BY + BattleScreen.BH;
@@ -150,7 +160,7 @@ final class Pad {
         input.mouseWheelMoved(new MouseWheelEvent(source, MouseEvent.MOUSE_WHEEL, 0, 0, 0, 0, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, n));
     }
 
-    // ---- right stick: a mouse. With ZL held it scrolls instead.
+    // ---- right stick: a mouse. With ZL held it scrolls instead, and so it does at the end of a list.
 
     private void pointer(double dt) {
         double x = state[Console.RX], y = state[Console.RY], len = Math.hypot(x, y);
@@ -159,6 +169,10 @@ final class Pad {
             return;
         }
         if ((held & Console.ZL) != 0) {
+            if (focus.scrollable(p[0], p[1])) {
+                input.scroll(y * Math.abs(y) * 1500 * dt, 0);
+                return;
+            }
             wheel += y * dt * 16;
             int n = (int) wheel;
             if (n != 0) turn(n);
@@ -169,7 +183,16 @@ final class Pad {
         // Slow near the centre for precision, quick at the edge.
         double pace = Math.min(1, (len - 0.18) / 0.8), v = (90 + 960 * pace * pace) * dt / len;
         p[0] = Math.max(0, Math.min(1279, p[0] + x * v));
-        p[1] = Math.max(0, Math.min(719, p[1] + y * v));
+        double to = Math.max(0, Math.min(719, p[1] + y * v)), edge = 28;
+        int way = y > 0 ? 1 : -1;
+        // Pushing against the end of a list scrolls it; the pointer goes on once there is nothing more
+        if (!down && Math.abs(y) > Math.abs(x) && focus.more(p[0], p[1], way)
+                && (way > 0 ? to > focus.listBottom() - edge : to < focus.listTop() + edge)) {
+            input.scroll(y * v, 0);
+            double stop = way > 0 ? focus.listBottom() - edge : focus.listTop() + edge;
+            to = way > 0 ? Math.max(p[1], stop) : Math.min(p[1], stop);
+        }
+        p[1] = to;
     }
 
     // ---- left stick (and the arrow buttons outside battles): from item to item
@@ -185,6 +208,7 @@ final class Pad {
         if (dx != 0) dy = 0;
         if (dx == 0 && dy == 0) {
             stepX = stepY = 0;
+            gliding = false;
             // A new screen opened under the selection: pick something on it once it has settled.
             still = mode == Mode.ITEMS && !down ? still + 1 : 0;
             if (app.currentScreen() != screen) {
@@ -196,16 +220,26 @@ final class Pad {
         }
         still = 0;
         if (dx == stepX && dy == stepY) {
+            if (gliding && focus.more(p[0], p[1], dy)) {
+                input.scroll(dy * 720 * dt, 0);
+                return;
+            }
             repeat -= dt;
             if (repeat > 0) return;
-            repeat = 0.11;
+            repeat = ++streak > 8 ? 0.06 : 0.11; // Quicker through long lists
         } else {
             repeat = 0.34;
+            streak = 0;
         }
         stepX = dx;
         stepY = dy;
         mode = Mode.ITEMS;
-        if (focus.step(dx, dy, p)) focus.rest(p);
+        fling = 0;
+        gliding = false;
+        if (focus.step(dx, dy, p)) {
+            focus.rest(p);
+            input.scroll(0, focus.reveal);
+        } else if (dy != 0 && focus.scrollable(p[0], p[1])) gliding = true;
         else if (dy != 0) turn(dy);
     }
 
@@ -219,6 +253,8 @@ final class Pad {
             if (!finger) {
                 finger = true;
                 dragging = scrolling = false;
+                caught = Math.abs(fling) > 40;
+                fling = 0;
                 startX = x;
                 startY = lastY = y;
                 since = 0;
@@ -227,6 +263,7 @@ final class Pad {
             if (!dragging && !scrolling && Math.hypot(x - startX, y - startY) > SLOP) {
                 if (focus.scrollable(startX, startY) && Math.abs(y - startY) > Math.abs(x - startX)) {
                     scrolling = true;
+                    lastY = y;
                 } else {
                     dragging = true;
                     p[0] = startX;
@@ -236,10 +273,8 @@ final class Pad {
                 }
             }
             if (scrolling) {
-                wheel += (lastY - y) / 64;
-                int n = (int) wheel;
-                if (n != 0) turn(n);
-                wheel -= n;
+                input.scroll(lastY - y, 0);
+                if (dt > 0) fling += ((lastY - y) / dt - fling) * 0.35;
                 lastY = y;
                 return;
             }
@@ -249,10 +284,15 @@ final class Pad {
             finger = false;
             wheel = 0;
             if (dragging) wantUp = true;
-            else if (!scrolling && since < HOLD) {
+            else if (!scrolling && !caught && since < HOLD) {
                 press();
                 wantUp = true;
             }
+        } else if (fling != 0) {
+            // The list rolls on after a flick
+            input.scroll(fling * dt, 0);
+            fling *= Math.exp(-3.2 * dt);
+            if (Math.abs(fling) < 25 || mode != Mode.TOUCH) fling = 0;
         }
     }
 

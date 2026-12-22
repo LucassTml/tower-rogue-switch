@@ -436,16 +436,20 @@ public final class App {
         boolean enter = input.keyPressed(KeyEvent.VK_ENTER);
         double mx = input.mx, my = input.my;
         int wheel = input.wheel;
+        double glide = input.glide, ease = input.ease;
         if (modal) {
             // Hide the mouse from the screen below: hovering, clicking and scrolling belong to the dialog.
             input.clearKeys();
             input.mx = input.my = -1000;
             input.wheel = 0;
+            input.glide = input.ease = 0;
         }
         screens.render(g, ui, frameDt);
         input.mx = mx;
         input.my = my;
         input.wheel = wheel;
+        input.glide = glide;
+        input.ease = ease;
         pickup.render(g, frameDt);
         if (!helpOpen && !settingsOpen && !devOpen && !picking) renderGameMenu(g, escape);
         if (devOpen) {

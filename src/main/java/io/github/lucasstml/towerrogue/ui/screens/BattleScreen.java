@@ -9,6 +9,7 @@ import io.github.lucasstml.towerrogue.battle.Fx;
 import io.github.lucasstml.towerrogue.battle.Synergies;
 import io.github.lucasstml.towerrogue.battle.Tower;
 import io.github.lucasstml.towerrogue.content.AffixDef;
+import io.github.lucasstml.towerrogue.content.AttackKind;
 import io.github.lucasstml.towerrogue.content.DamageType;
 import io.github.lucasstml.towerrogue.content.EncounterKind;
 import io.github.lucasstml.towerrogue.content.PowerDef;
@@ -121,7 +122,9 @@ public final class BattleScreen implements Screen {
             if (!bosses.holding()) {
                 // Pace only decides how many whole ticks happen per frame; the simulation stays the same.
                 pendingSteps += speed * bosses.pace();
+                boolean wave = battle.state() != Battle.State.PREP;
                 for (; pendingSteps >= 1 && !bosses.holding(); pendingSteps--) battle.step();
+                if (wave && battle.state() == Battle.State.PREP) GameApp.breather();
                 autoWave(dt);
             }
             bosses.update(dt);
@@ -237,6 +240,21 @@ public final class BattleScreen implements Screen {
         cancel();
         focus.selected = next;
         return new double[]{tileX(next.cx), tileY(next.cy)};
+    }
+
+    /** Changes whom the selected tower shoots first, or the one at (x, y). */
+    public void nextPriority(double x, double y) {
+        if (focus.selected == null) for (Tower t : battle.towers()) {
+            if (Math.abs(tileX(t.cx) - x) > TILE / 2.0 || Math.abs(tileY(t.cy) - y) > TILE / 2.0) continue;
+            cancel();
+            focus.selected = t;
+        }
+        Tower t = focus.selected;
+        if (t == null) showToast("Select a tower first");
+        else if (t.def.kind() != AttackKind.SUPPORT && t.def.kind() != AttackKind.GENERATOR) {
+            showToast("Target: " + t.targetMode().next().label);
+            cycleTarget();
+        }
     }
 
     private static double tileX(int tx) {

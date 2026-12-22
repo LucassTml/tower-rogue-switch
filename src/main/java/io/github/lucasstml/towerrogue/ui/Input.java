@@ -45,6 +45,9 @@ public final class Input implements MouseListener, MouseMotionListener, MouseWhe
     private boolean rightPressed;
     private boolean clickConsumed;
     public int wheel;
+    /** Pixels a list moves this frame: at once (finger, stick), and how far from here it glides. */
+    public double glide, ease;
+    private double nextGlide, nextEase;
     private final Set<Integer> down = new HashSet<>();
     private final Set<Integer> pressed = new HashSet<>();
     private final StringBuilder typed = new StringBuilder();
@@ -56,6 +59,9 @@ public final class Input implements MouseListener, MouseMotionListener, MouseWhe
         rightPressed = false;
         clickConsumed = false;
         wheel = 0;
+        glide = nextGlide;
+        ease = nextEase;
+        nextGlide = nextEase = 0;
         pressed.clear();
         typed.setLength(0);
         Event e;
@@ -110,6 +116,12 @@ public final class Input implements MouseListener, MouseMotionListener, MouseWhe
 
     public String typed() {
         return typed.toString();
+    }
+
+    /** Moves the list on screen in the next frame; loop thread only. */
+    void scroll(double now, double smoothly) {
+        nextGlide += now;
+        nextEase += smoothly;
     }
 
     /** Swallows this frame's key presses and typed text (used while an overlay owns the keyboard). */

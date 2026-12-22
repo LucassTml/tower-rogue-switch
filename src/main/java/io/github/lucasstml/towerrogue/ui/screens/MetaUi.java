@@ -34,7 +34,7 @@ final class MetaUi {
         return back || ui.in.keyPressed(KeyEvent.VK_ESCAPE);
     }
 
-    /** Row of tabs; also moves with the left/right arrow keys. Returns the selected index. */
+    /** Row of tabs; L and R (the left/right arrow keys) also move it. Returns the selected index. */
     static int tabs(Graphics2D g, Ui ui, List<String> labels, int selected, double x, double y, double w) {
         double gap = 6, tw = Math.min(200, (w - gap * (labels.size() - 1)) / labels.size());
         for (int i = 0; i < labels.size(); i++) {
@@ -42,9 +42,16 @@ final class MetaUi {
             while (size > 10 && Draw.width(g, labels.get(i), Theme.bold(size)) > tw - 14) size--;
             if (ui.button(labels.get(i), x + i * (tw + gap), y, tw, 34, true, i == selected ? Ui.Style.PRIMARY : Ui.Style.GHOST, Theme.bold(size))) selected = i;
         }
+        shoulder(g, "L", x - 24, y + 7);
+        shoulder(g, "R", x + labels.size() * (tw + gap) - gap + 4, y + 7);
         if (ui.in.keyPressed(KeyEvent.VK_LEFT)) selected = Math.floorMod(selected - 1, labels.size());
         if (ui.in.keyPressed(KeyEvent.VK_RIGHT)) selected = (selected + 1) % labels.size();
         return selected;
+    }
+
+    private static void shoulder(Graphics2D g, String name, double x, double y) {
+        Draw.fillRound(g, x, y, 20, 20, 6, new Color(0x5E453E));
+        Draw.textCentered(g, name, x + 10, y + 10, Theme.bold(13), Theme.TEXT);
     }
 
     /** True while the whole interface ignores the mouse (screen fades). */

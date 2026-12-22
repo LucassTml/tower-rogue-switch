@@ -53,7 +53,8 @@ public final class Art {
     public static Strip towerStrip(TowerDef def, int skin) {
         Strip look = skinStrip(def, skin, "");
         if (look != null) return look;
-        return TOWERS.computeIfAbsent(def.id(), id -> {
+        Strip known = TOWERS.get(def.id());
+        return known != null ? known : TOWERS.computeIfAbsent(def.id(), id -> {
             Strip s = Strip.load("towers/" + id, 32);
             return s != null ? s : Strip.paint("tower/" + id, 32, 40, 4, (g, f) -> {
                 hints(g);
@@ -79,7 +80,8 @@ public final class Art {
 
     /** 24x24 (48x48 for bosses), facing right. */
     public static Strip enemyStrip(EnemyDef d) {
-        return ENEMIES.computeIfAbsent(d.id(), id -> {
+        Strip known = ENEMIES.get(d.id());
+        return known != null ? known : ENEMIES.computeIfAbsent(d.id(), id -> {
             Strip s = Strip.load((d.boss() ? "bosses/" : "enemies/") + id, 0);
             if (s == null) s = Strip.load((d.boss() ? "enemies/" : "bosses/") + id, 0);
             int size = d.boss() ? 48 : 24;
@@ -94,7 +96,8 @@ public final class Art {
 
     /** 12x12 pointing right, or null when neither the tower nor its art family has one. */
     public static Strip projectileStrip(TowerDef def) {
-        return SHOTS.computeIfAbsent(def.id(), id -> {
+        Strip known = SHOTS.get(def.id());
+        return known != null ? known : SHOTS.computeIfAbsent(def.id(), id -> {
             Strip s = Strip.load("projectiles/" + id, 0);
             if (s == null) s = Strip.load("projectiles/" + def.art(), 0);
             Color c = Theme.rgb(def.color());

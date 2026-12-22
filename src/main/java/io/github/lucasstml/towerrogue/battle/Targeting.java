@@ -121,7 +121,7 @@ public final class Targeting {
         return found;
     }
 
-    private static boolean touches(Enemy e, double x, double y, double r, int layer) {
+    public static boolean touches(Enemy e, double x, double y, double r, int layer) {
         double dx = e.x - x, dy = e.y - y, rr = r + e.radius() * 0.5;
         if (dx * dx + dy * dy > rr * rr || !e.alive || e.hidden > 0) return false;
         return layer == 2 || (layer == 1) == e.flying();

@@ -5,7 +5,8 @@
 // Bytes handed out between collections. Each one is a visible hitch on the console, which has 3 GB to spare, so they
 // are rare there, and mostly happen when a new screen opens (tidy).
 #ifdef __SWITCH__
-static constexpr int64_t GC_TRIGGER = int64_t(640) << 20, GC_TIDY = int64_t(96) << 20;
+int64_t memoryBetweenCollections(); // platform.cpp
+static const int64_t GC_TRIGGER = memoryBetweenCollections(), GC_TIDY = int64_t(96) << 20;
 #else
 static const int64_t GC_TRIGGER = int64_t(getenv("GC_MB") ? atoi(getenv("GC_MB")) : 256) << 20, GC_TIDY = int64_t(96) << 20;
 #endif

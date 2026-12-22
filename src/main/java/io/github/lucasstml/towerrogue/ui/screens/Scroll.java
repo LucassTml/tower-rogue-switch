@@ -10,7 +10,7 @@ import java.awt.event.KeyEvent;
 
 /**
  * Vertical scroll area: {@link #begin} clips and returns the content's top, {@link #end} restores
- * everything. Scrolls with the wheel, Page Up/Down, Home/End and by dragging the bar.
+ * everything. Follows the finger and the sticks, the wheel, Page Up/Down, Home/End and dragging the bar.
  */
 final class Scroll {
     private double offset, target, height, max;
@@ -31,14 +31,18 @@ final class Scroll {
         this.height = h;
         max = Math.max(0, content - h);
         boolean inside = ui.hover(x, y, w, h);
-        if (max > 0) ui.focus.scrolls(x, y, w, h);
+        boolean free = !ui.isBlocked();
+        if (free) {
+            if (ui.in.ease != 0) target = offset + ui.in.ease;
+            if (ui.in.glide != 0) target = offset = offset + ui.in.glide;
+        }
         if (inside) target += ui.in.wheel * 64;
         if (ui.in.keyPressed(KeyEvent.VK_PAGE_DOWN)) target += h * 0.9;
         if (ui.in.keyPressed(KeyEvent.VK_PAGE_UP)) target -= h * 0.9;
         if (ui.in.keyPressed(KeyEvent.VK_HOME)) target = 0;
         if (ui.in.keyPressed(KeyEvent.VK_END)) target = max;
         if (max > 0) {
-            if (ui.hover(x + w - 16, y, 16, h) && ui.in.clicked()) {
+            if (ui.over(x + w - 16, y, 16, h) && ui.in.clicked()) {
                 dragging = true;
                 ui.in.consumeClick();
             }
@@ -48,9 +52,10 @@ final class Scroll {
         target = Math.max(0, Math.min(max, target));
         offset = Math.max(0, Math.min(max, offset + (target - offset) * 0.35));
         if (Math.abs(target - offset) < 0.6) offset = target;
+        if (free) ui.focus.scrolls(x, y, w, h, offset, max);
         clip = g.getClip();
         g.clipRect((int) x, (int) y, (int) w, (int) h);
-        ui.setBlocked(!inside || dragging);
+        if (free) ui.beginList(y, h, inside && !dragging);
         return Math.round(y - offset);
     }
 
@@ -60,6 +65,7 @@ final class Scroll {
 
     void end(Graphics2D g, Ui ui, boolean wasBlocked) {
         g.setClip(clip);
+        ui.endList();
         ui.setBlocked(wasBlocked);
         if (max <= 0) return;
         double by = y + offset / max * (height - bar());

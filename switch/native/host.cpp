@@ -62,7 +62,7 @@ struct Pace {
     static constexpr double SPEEDUP = 1785.0 / 1020;
     Clock::time_point start, uploading, last;
     bool fast = true, counting = false;
-    int slow = 0, easy = 0;
+    int slow = 0, easy = 0, quiet = 180; // Quiet pictures before slowing down; more each time that proves wrong
     int frames = 0, late = 0, boosted = 0, seen = 0;
     double sum = 0, worst = 0, upload = 0, time = 0;
     std::string lines; // Written when a screen changes: the SD card would hold up the game
@@ -72,6 +72,7 @@ struct Pace {
     void clock(bool on) {
         if (on == fast) return;
         fast = on;
+        if (on) quiet = std::min(quiet * 2, 3600);
         slow = easy = 0;
 #ifdef __SWITCH__
         appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
@@ -91,12 +92,13 @@ struct Pace {
             return;
         }
         if (fast) {
-            // Down again after three quiet seconds, if that leaves room at the lower speed
-            easy = busy * SPEEDUP < 11 ? easy + 1 : 0;
-            if (easy > 180) clock(false);
+            // Down again after some quiet seconds, if that leaves plenty of room at the lower speed
+            easy = busy * SPEEDUP < 9 ? easy + 1 : 0;
+            if (easy > quiet) clock(false);
         } else {
-            slow = busy > 13 ? slow + 2 : std::max(0, slow - 1); // The intro's video needs work for every other picture only
-            if (slow >= 5 || busy > 30) clock(true);
+            // Up before pictures come late, not after
+            slow = busy > 10.5 ? slow + 2 : std::max(0, slow - 1);
+            if (slow >= 4 || busy > 14) clock(true);
         }
         frames++, sum += busy, time += whole, upload += ms(now - uploading), boosted += fast;
         worst = std::max(worst, busy), late += whole > 20;
@@ -211,6 +213,12 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
         double at = (double) t.tv_sec * 1e3 + (double) t.tv_nsec / 1e6;
         if (before > 0) sum += at - before, worst = std::max(worst, at - before);
         before = at;
+        if (before > 0 && getenv("SLOW") && sum > 0) {
+            static double last;
+            double one = frames % 30 ? sum - last : sum;
+            last = sum;
+            if (one > atof(getenv("SLOW"))) fprintf(stderr, "slow: picture %d, %.2f ms\n", frames, one);
+        }
         if (++frames % 30 == 0) {
             fprintf(stderr, "frame: %.2f ms, worst %.2f\n", sum / 30, worst);
             sum = worst = 0;
@@ -223,8 +231,8 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
         shot.clear();
     }
 #endif
-    pace.drawn();
     SDL_UpdateTexture(texture, nullptr, data, w * 4);
+    pace.drawn();
     Waiting waiting(ctx);
     SDL_RenderCopy(renderer, texture, nullptr, nullptr);
     SDL_RenderPresent(renderer);
@@ -264,6 +272,12 @@ void tidyHeap(jcontext ctx);
 
 void SM_io_github_lucasstml_towerrogue_ui_Console_tidy(jcontext ctx) {
     pace.report();
+    tidyHeap(ctx);
+    pace.quiet = 180;
+    pace.counting = false;
+}
+
+void SM_io_github_lucasstml_towerrogue_ui_Console_breathe(jcontext ctx) {
     tidyHeap(ctx);
 }
 

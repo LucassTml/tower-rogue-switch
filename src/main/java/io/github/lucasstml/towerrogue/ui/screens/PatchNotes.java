@@ -59,15 +59,18 @@ final class PatchNotes {
         double total = 0;
         for (Line l : lines) total += l.height();
         double room = BOTTOM - TOP, max = Math.max(0, total - room + 20);
-        ui.focus.scrolls(X, Y, W, H);
-        if (ui.in.wheel != 0 && ui.hover(X, Y, W, H)) target += ui.in.wheel * 60;
+        if (ui.in.ease != 0) target = scroll + ui.in.ease;
+        if (ui.in.glide != 0) target = scroll = Math.max(0, Math.min(max, scroll + ui.in.glide));
+        ui.focus.scrolls(X, TOP, W, room, scroll, max);
+        if (ui.in.wheel != 0 && ui.over(X, Y, W, H)) target += ui.in.wheel * 60;
         if (ui.in.keyPressed(KeyEvent.VK_DOWN) || ui.in.keyPressed(KeyEvent.VK_PAGE_DOWN)) target += ui.in.keyPressed(KeyEvent.VK_PAGE_DOWN) ? room * 0.9 : 60;
         if (ui.in.keyPressed(KeyEvent.VK_UP) || ui.in.keyPressed(KeyEvent.VK_PAGE_UP)) target -= ui.in.keyPressed(KeyEvent.VK_PAGE_UP) ? room * 0.9 : 60;
         // drag the bar
         double barX = X + W - 30, barH = Math.max(40, room * room / Math.max(room, total)), barY = TOP + (room - barH) * (max == 0 ? 0 : scroll / max);
-        if (ui.in.leftDown && ui.hover(barX - 8, TOP, 26, room)) target = (ui.in.my - TOP - barH / 2) / Math.max(1, room - barH) * max;
+        if (ui.in.leftDown && ui.over(barX - 8, TOP, 26, room)) target = (ui.in.my - TOP - barH / 2) / Math.max(1, room - barH) * max;
         target = Math.max(0, Math.min(max, target));
         scroll += (target - scroll) * 0.35;
+        if (Math.abs(target - scroll) < 0.6) scroll = target;
 
         Shape clip = g.getClip();
         g.clipRect((int) X + 10, (int) TOP, (int) W - 20, (int) room);
@@ -88,7 +91,7 @@ final class PatchNotes {
         g.setClip(clip);
         if (max > 0) {
             Draw.fillRound(g, barX, TOP, 8, room, 4, new Color(0, 0, 0, 110));
-            Draw.fillRound(g, barX, barY, 8, barH, 4, ui.hover(barX - 8, TOP, 26, room) ? Theme.GOLD : Theme.BORDER_LIGHT);
+            Draw.fillRound(g, barX, barY, 8, barH, 4, ui.over(barX - 8, TOP, 26, room) ? Theme.GOLD : Theme.BORDER_LIGHT);
         }
         String hint = pt ? "Role com o analógico ou o dedo para ver versões antigas" : "Scroll with the stick or a finger for older versions";
         Draw.text(g, hint, X + 30, Y + H - 26, Theme.font(12), Theme.TEXT_FAINT);

@@ -130,8 +130,8 @@ final class BuildPanel {
         if (h < 60) return;
         Draw.fillRound(g, x, y, w, h, 10, new Color(0x1A1420));
         String[] lines = {
-                "Click the right stick for the blueprints, pick one, then a tile. Hold ZL to keep building, B cancels.",
-                "ZL goes from tower to tower: upgrade (Y), specialize, sell or change its target (left stick click).",
+                "Click the left stick for the blueprints, pick one, then a tile. Hold ZL to keep building, B cancels.",
+                "ZL goes from tower to tower: upgrade (Y), specialize, sell or change its target (right stick click).",
                 "Glowing rune tiles empower towers. Selling is free before the first wave."
         };
         double ly = y + 22;
@@ -159,7 +159,7 @@ final class BuildPanel {
         upgradeRow(g, ui, t, x + 8, btnY, w - 16);
         double rowY = btnY + 40, half = (w - 24) / 2;
         if (t.def.kind() != AttackKind.SUPPORT && t.def.kind() != AttackKind.GENERATOR) {
-            if (ui.button(t.targetMode().label + "  [LS]", x + 8, rowY, half, 32, true, Ui.Style.GHOST, Theme.bold(12))) screen.cycleTarget();
+            if (ui.button(t.targetMode().label + "  [RS]", x + 8, rowY, half, 32, true, Ui.Style.GHOST, Theme.bold(12))) screen.cycleTarget();
             if (ui.hover(x + 8, rowY, half, 32)) ui.tooltip("Target: " + t.targetMode().label, List.of("Which enemy this tower shoots first. Click to change."));
         }
         if (ui.button("Sell +" + battle.sellValue(t), x + 16 + half, rowY, half, 32, true, Ui.Style.DANGER, Theme.bold(12))) screen.sellSelected();

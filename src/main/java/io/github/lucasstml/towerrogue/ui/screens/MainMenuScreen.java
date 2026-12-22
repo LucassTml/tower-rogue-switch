@@ -20,6 +20,9 @@ import java.awt.event.KeyEvent;
 public final class MainMenuScreen implements Screen {
     private static final double W = 380, X = 640 - W / 2;
 
+    private static final String SWITCH = "Switch ver.";
+    private static final java.awt.Color RED = new java.awt.Color(0xFF4A4A);
+
     private final App app;
     private MenuBackdrop backdrop;
     private RunState saved;
@@ -96,9 +99,11 @@ public final class MainMenuScreen implements Screen {
             if (open > 0) Draw.text(g, "Hardest open: " + DifficultyBar.name(app, open), 24, 106, Theme.font(13), DifficultyBar.color(open));
         }
         String ver = "Alpha v" + Version.current().label();
-        double vw = Draw.width(g, ver, Theme.bold(14));
+        double aw = Draw.width(g, ver, Theme.bold(14)), dash = Draw.width(g, " - ", Theme.bold(14)), vw = aw + dash + Draw.width(g, SWITCH, Theme.bold(14));
         boolean verHot = !modal && ui.hover(1268 - vw - 6, 690, vw + 12, 26);
         Draw.textRight(g, ver, 1268, 708, Theme.bold(14), verHot ? Theme.GOLD : Theme.TEXT_DIM);
+        Draw.textRight(g, " - ", 1268 - aw, 708, Theme.bold(14), Theme.TEXT_DIM);
+        Draw.textRight(g, SWITCH, 1268 - aw - dash, 708, Theme.bold(14), RED);
         if (verHot) {
             Draw.line(g, 1268 - vw, 712, 1268, 712, Theme.GOLD, 1);
             ui.tooltip("Patch notes", List.of("What changed in this version and the ones before."));

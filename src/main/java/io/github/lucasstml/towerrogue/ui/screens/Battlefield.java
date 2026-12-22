@@ -166,7 +166,8 @@ final class Battlefield {
     void towerFired(double tileX, double tileY) {
         Tower t = battle.towerAt((int) Math.floor(tileX), (int) Math.floor(tileY));
         if (t == null) return;
-        TowerView v = towers.computeIfAbsent(t, k -> new TowerView());
+        TowerView v = towers.get(t);
+        if (v == null) towers.put(t, v = new TowerView());
         v.fire = 0.2;
         v.kick = 0.07;
     }
@@ -209,7 +210,8 @@ final class Battlefield {
         for (EnemyView v : enemies.values()) v.seen = false;
         double calm = battle.enemies().size() > 80 ? 0.35 : 1;
         for (Enemy e : battle.enemies()) {
-            EnemyView v = enemies.computeIfAbsent(e, k -> new EnemyView());
+            EnemyView v = enemies.get(e);
+            if (v == null) enemies.put(e, v = new EnemyView());
             v.seen = true;
             double hp = e.hp + e.shield;
             if (v.lastHp >= 0 && v.lastHp - hp > e.maxHp * 0.012 && v.flash < -0.06) v.flash = 0.07;

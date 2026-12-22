@@ -1,5 +1,50 @@
 [
  {
+  "version": "3.2.8",
+  "date": "2026-12-22",
+  "title": {
+   "en": "Steady motion, better lists",
+   "pt": "Movimento constante, listas melhores"
+  },
+  "sections": [
+   {
+    "kind": "new",
+    "en": [
+     "L and R change tabs in the menus, and heroes when choosing one.",
+     "Click the right stick to change whom a tower shoots first."
+    ],
+    "pt": [
+     "L e R trocam as abas dos menus, e o herói na escolha de heróis.",
+     "Clique o analógico direito para trocar quem a torre ataca primeiro."
+    ]
+   },
+   {
+    "kind": "change",
+    "en": [
+     "Lists follow your finger and roll on after a flick. With the left stick they move along with the selection, and the pointer scrolls them at their edges.",
+     "The tower shop is now on the left stick click."
+    ],
+    "pt": [
+     "As listas acompanham o dedo e continuam rolando depois de um impulso. Com o analógico esquerdo elas andam junto com a seleção, e o cursor rola a lista nas bordas.",
+     "A loja de torres agora fica no clique do analógico esquerdo."
+    ]
+   },
+   {
+    "kind": "fix",
+    "en": [
+     "The pointer and the enemies move in even steps.",
+     "Memory is cleaned up between waves instead of in the middle of a battle, and much less often.",
+     "The left stick reaches everything in a list."
+    ],
+    "pt": [
+     "O cursor e os inimigos andam em passos iguais.",
+     "A memória é limpa entre as ondas, e não no meio da batalha, e com bem menos frequência.",
+     "O analógico esquerdo alcança tudo o que está em uma lista."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.7",
   "date": "2026-12-22",
   "title": {

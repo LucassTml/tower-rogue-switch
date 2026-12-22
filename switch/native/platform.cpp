@@ -312,3 +312,15 @@ jlong SM_java_lang_Runtime_maxMemoryImpl_R_long(jcontext ctx) {
 }
 
 }
+
+/// Bytes the game may use up between two memory clean-ups, by what the console grants: 3 GB and more when started from
+/// the home screen, far less inside an applet.
+extern "C" int64_t memoryBetweenCollections() {
+#ifdef __SWITCH__
+    u64 total = 0;
+    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    return total > (u64(2500) << 20) ? int64_t(1300) << 20 : total > (u64(1200) << 20) ? int64_t(640) << 20 : int64_t(160) << 20;
+#else
+    return 0;
+#endif
+}

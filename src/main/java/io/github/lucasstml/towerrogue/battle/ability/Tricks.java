@@ -4,6 +4,7 @@ import io.github.lucasstml.towerrogue.battle.Battle;
 import io.github.lucasstml.towerrogue.battle.Enemy;
 import io.github.lucasstml.towerrogue.battle.Fx;
 import io.github.lucasstml.towerrogue.battle.Hit;
+import io.github.lucasstml.towerrogue.battle.Targeting;
 import io.github.lucasstml.towerrogue.content.DamageType;
 import io.github.lucasstml.towerrogue.content.StatusType;
 import io.github.lucasstml.towerrogue.json.JsonObject;
@@ -123,8 +124,10 @@ final class Tricks {
             if (timer > 0 || e.status.frozen() || e.status.held()) return;
             Enemy best = null;
             double bestD = Double.MAX_VALUE;
-            for (Enemy o : near(b, e, radius)) {
-                if (o.boss() || o.flying() || o.remaining() <= 2.5) continue;
+            List<Enemy> all = b.enemies(); // Asked every tick until it works, so without making a list
+            for (int i = 0, n = all.size(); i < n; i++) {
+                Enemy o = all.get(i);
+                if (o == e || !Targeting.touches(o, e.x, e.y, radius, 2) || o.boss() || o.flying() || o.remaining() <= 2.5) continue;
                 double d = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
                 if (d < bestD - 1e-9) {
                     bestD = d;
@@ -192,8 +195,10 @@ final class Tricks {
             timer -= dt;
             if (timer > 0 || e.status.frozen() || e.status.held() || e.hidden > 0) return;
             Enemy best = null;
-            for (Enemy o : near(b, e, radius)) {
-                if (o.boss() || o.hidden > 0 || o.hpFraction() > below || o.remaining() <= 2.5) continue;
+            List<Enemy> all = b.enemies();
+            for (int i = 0, n = all.size(); i < n; i++) {
+                Enemy o = all.get(i);
+                if (o == e || !Targeting.touches(o, e.x, e.y, radius, 2) || o.boss() || o.hidden > 0 || o.hpFraction() > below || o.remaining() <= 2.5) continue;
                 if (best == null || o.hpFraction() < best.hpFraction() - 1e-9) best = o;
             }
             if (best == null) return;
@@ -222,13 +227,15 @@ final class Tricks {
             double share = 1.0 / (links.size() + 1);
             double each = h.amount * h.multiplier * share;
             h.multiplier *= share;
+            int lines = 0;
             for (Enemy o : links) {
                 Hit part = new Hit(h.source, o, h.type, each);
                 part.dot = true;
                 part.ignoreArmor = h.ignoreArmor;
                 part.armorPen = h.armorPen;
                 b.damage(part);
-                b.emit(Fx.line(Fx.Type.CHAIN, e.x, e.y, o.x, o.y, e.def.color()));
+                // In a crowd a few show it as well as hundreds, which only slow the game down
+                if (lines++ < 6) b.emit(Fx.line(Fx.Type.CHAIN, e.x, e.y, o.x, o.y, e.def.color()));
             }
         }
     }
