@@ -1068,7 +1068,7 @@ void lockGuard(jcontext ctx, jobject monitor, B block) {
 
 template <typename B, typename C, typename F>
 void tryCatchFinally(jcontext ctx, B block, jclass clazz, C except, F finally) requires std::invocable<B> and std::invocable<C, jobject> and std::invocable<F> {
-    ExceptionScope exceptionScope { 0, 0, clazz };
+    ExceptionScope exceptionScope { 0, 1, clazz }; // The end is exclusive
     FrameLocation frameLocation{};
     FrameInfo frameInfo { nullptr, 1, 1, &frameLocation, 1, &exceptionScope };
     try {
@@ -1102,7 +1102,7 @@ void tryFinally(B block, F finally) requires std::invocable<B> and std::invocabl
 
 template <typename B, typename E>
 void tryCatch(jcontext ctx, B block, jclass clazz, E except) requires std::invocable<B> and std::invocable<E, jobject> {
-    ExceptionScope exceptionScope { 0, 0, clazz };
+    ExceptionScope exceptionScope { 0, 1, clazz }; // The end is exclusive
     FrameLocation frameLocation{};
     FrameInfo frameInfo { nullptr, 1, 1, &frameLocation, 1, &exceptionScope };
     try {

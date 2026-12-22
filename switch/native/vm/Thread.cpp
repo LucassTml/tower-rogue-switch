@@ -11,6 +11,7 @@
 #include <thread>
 
 void platformThreadStart();
+void note(const char *format, ...);
 extern std::vector<std::string> programArguments;
 
 extern "C" {
@@ -44,6 +45,8 @@ void threadEntrypoint(jcontext ctx, jthread thread) {
                 if (throwable->F_message)
                     printf("Uncaught Exception: %s\n", stringToNative(ctx, (jstring)throwable->F_message));
                 INVOKE_VIRTUAL(java_lang_Throwable_printStackTrace, ex);
+                fflush(stdout);
+                note("a thread ended with the error above");
             }, &class_java_lang_Throwable, [&](jobject) {});
         });
     } catch (ExitException &) { }

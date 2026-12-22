@@ -214,13 +214,20 @@ jdouble SM_java_util_Numbers_parseImpl_java_lang_String_R_double(jcontext ctx, j
 
 // ---- files
 
+/// A path as the console takes it: "romfs://data" is an error there, not another way to write "romfs:/data".
+static std::string pathOf(jcontext ctx, jobject s) {
+    std::string out;
+    for (char c : text(ctx, s)) if (c != '/' || !out.ends_with('/')) out += c;
+    return out;
+}
+
 jobject SM_java_nio_file_Files_resourceRoot_R_java_lang_String(jcontext ctx) {
     return (jobject) stringFromNative(ctx, (resources + "/").c_str());
 }
 
 jint SM_java_nio_file_Files_kind_java_lang_String_R_int(jcontext ctx, jobject path) {
     struct stat s{};
-    auto name = text(ctx, path);
+    auto name = pathOf(ctx, path);
     if (stat(name.c_str(), &s)) {
 #ifdef __SWITCH__
         // The console lost power between the two steps of a rename
@@ -232,7 +239,7 @@ jint SM_java_nio_file_Files_kind_java_lang_String_R_int(jcontext ctx, jobject pa
 }
 
 jobject SM_java_nio_file_Files_load_java_lang_String_R_Array1_byte(jcontext ctx, jobject path) {
-    auto name = text(ctx, path);
+    auto name = pathOf(ctx, path);
     struct stat s{};
     if (stat(name.c_str(), &s) || S_ISDIR(s.st_mode)) return nullptr;
     FILE *f = fopen(name.c_str(), "rb");
@@ -245,7 +252,7 @@ jobject SM_java_nio_file_Files_load_java_lang_String_R_Array1_byte(jcontext ctx,
 
 jbool SM_java_nio_file_Files_store_java_lang_String_Array1_byte_R_boolean(jcontext ctx, jobject path, jobject data) {
     auto bytes = (jarray) NULL_CHECK(data);
-    FILE *f = fopen(text(ctx, path).c_str(), "wb");
+    FILE *f = fopen(pathOf(ctx, path).c_str(), "wb");
     if (!f) return false;
     bool good = fwrite(bytes->data, 1, bytes->length, f) == (size_t) bytes->length;
     atomicFlush(f);
@@ -253,18 +260,18 @@ jbool SM_java_nio_file_Files_store_java_lang_String_Array1_byte_R_boolean(jconte
 }
 
 jbool SM_java_nio_file_Files_mkdir_java_lang_String_R_boolean(jcontext ctx, jobject path) {
-    return !mkdir(text(ctx, path).c_str(), 0777);
+    return !mkdir(pathOf(ctx, path).c_str(), 0777);
 }
 
 jbool SM_java_nio_file_Files_remove_java_lang_String_R_boolean(jcontext ctx, jobject path) {
-    auto name = text(ctx, path);
+    auto name = pathOf(ctx, path);
     struct stat s{};
     if (stat(name.c_str(), &s)) return false;
     return !(S_ISDIR(s.st_mode) ? rmdir(name.c_str()) : unlink(name.c_str()));
 }
 
 jbool SM_java_nio_file_Files_rename_java_lang_String_java_lang_String_R_boolean(jcontext ctx, jobject from, jobject to) {
-    auto a = text(ctx, from), b = text(ctx, to);
+    auto a = pathOf(ctx, from), b = pathOf(ctx, to);
 #ifdef __SWITCH__
     // The SD card's file system cannot rename over a file, so the old one steps aside first
     struct stat s{};
