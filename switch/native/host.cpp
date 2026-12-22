@@ -55,6 +55,7 @@ static bool scriptStep(float *s, int &buttons) {
 extern "C" {
 
 jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jcontext ctx, jint w, jint h) {
+    note("game data loaded");
 #ifdef __SWITCH__
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
@@ -69,6 +70,7 @@ jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jconte
 #endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+    note("video ready");
     window = SDL_CreateWindow("Twice Cursed", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
 #ifndef __SWITCH__
     if (script) renderer = SDL_CreateRenderer(window, -1, 0);
@@ -76,7 +78,8 @@ jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jconte
     if (window && !renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC);
     if (window && !renderer) renderer = SDL_CreateRenderer(window, -1, 0);
     if (renderer) texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-    if (!texture) fprintf(stderr, "Screen: %s\n", SDL_GetError());
+    note("screen: window %d, renderer %d, texture %d", window != nullptr, renderer != nullptr, texture != nullptr);
+    if (!texture) note("screen: %s", SDL_GetError());
     else SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
     return texture != nullptr;
 }
@@ -150,6 +153,13 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
     Waiting waiting(ctx);
     SDL_RenderCopy(renderer, texture, nullptr, nullptr);
     SDL_RenderPresent(renderer);
+#ifdef __SWITCH__
+    static int shown;
+    static u64 last;
+    if (!shown++) note("first picture shown");
+    if (shown % 600 == 0) note("%.1f pictures a second", 600e9 / armTicksToNs(armGetSystemTick() - last)), last = armGetSystemTick();
+    if (shown == 1) last = armGetSystemTick();
+#endif
 }
 
 jobject SM_io_github_lucasstml_towerrogue_ui_Console_keyboard_java_lang_String_java_lang_String_int_R_java_lang_String(jcontext ctx, jobject hint, jobject old, jint max) {
@@ -212,6 +222,7 @@ jbool SM_javax_sound_sampled_SourceDataLine_open_int_int_R_boolean(jcontext ctx,
     SDL_AudioSpec want{};
     want.freq = rate, want.format = AUDIO_S16LSB, want.channels = (Uint8) channels, want.samples = 1024;
     audio = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+    note("sound: %s", audio ? "ready" : SDL_GetError());
     return audio != 0;
 }
 

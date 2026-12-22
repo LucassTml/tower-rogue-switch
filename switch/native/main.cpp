@@ -1,6 +1,7 @@
 #include "io/github/lucasstml/towerrogue/Main.h"
 #include "platform.h"
 #include <cstring>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -59,13 +60,31 @@ int main(int argc, char **argv) {
         if (strncmp(argv[i], "-D", 2)) programArguments.push_back(argv[i]);
 #endif
 #ifdef __SWITCH__
-    romfsInit();
+    Result resources = romfsInit();
     mkdir("sdmc:/switch", 0777);
     mkdir("sdmc:/switch/TwiceCursed", 0777);
     // Messages and crash reports for whoever has to find out what went wrong
     freopen("sdmc:/switch/TwiceCursed/log.txt", "w", stderr);
     dup2(fileno(stderr), fileno(stdout));
     setvbuf(stderr, nullptr, _IOLBF, 1024);
+    setvbuf(stdout, nullptr, _IOLBF, 1024);
+    std::set_terminate([] {
+        try {
+            if (auto e = std::current_exception()) std::rethrow_exception(e);
+            note("ended: no reason given");
+        } catch (const std::exception &e) {
+            note("ended: %s", e.what());
+        } catch (...) {
+            note("ended: unknown exception");
+        }
+        abort();
+    });
+    u64 total = 0, used = 0;
+    svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    u32 system = hosversionGet();
+    note("Twice Cursed, built " __DATE__ " " __TIME__ ", system %u.%u.%u, applet type %d, memory %lu of %lu MB, resources %x", HOSVER_MAJOR(system), HOSVER_MINOR(system), HOSVER_MICRO(system),
+            (int) appletGetAppletType(), used >> 20, total >> 20, resources);
     // Everything is drawn by the processor and the graphics chip only shows the result, so give the speed to the processor
     appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
 #endif
@@ -75,11 +94,17 @@ int main(int argc, char **argv) {
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 8 << 20);
     pthread_t game;
-    pthread_create(&game, &attr, [](void *) -> void * {
+    int failed = pthread_create(&game, &attr, [](void *) -> void * {
+        note("game thread");
         runVM(SM_io_github_lucasstml_towerrogue_Main_main_Array1_java_lang_String);
         return nullptr;
     }, nullptr);
+    if (failed) {
+        note("no game thread: %d", failed);
+        return 1;
+    }
     pthread_join(game, nullptr);
+    note("game over, code %d", exitCode);
     fflush(nullptr);
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
     // The loader unloads the program next, which no thread may still be running in

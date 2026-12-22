@@ -8,6 +8,8 @@
 #include "java/util/Numbers.h"
 #include "platform.h"
 
+#include <cstdarg>
+#include <mutex>
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -28,6 +30,51 @@
 #ifndef __SWITCH__
 extern int64_t scriptClock;
 #endif
+#ifdef __SWITCH__
+static const u64 startTick = armGetSystemTick();
+
+// ---- crashes: where the program was goes to the log. switch/scripts/where.sh turns the numbers into names.
+
+extern "C" {
+
+alignas(16) u8 __nx_exception_stack[0x10000];
+u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
+
+void __libnx_exception_handler(ThreadExceptionDump *d) {
+    MemoryInfo code{};
+    u32 ignored;
+    svcQueryMemory(&code, &ignored, (u64) &__libnx_exception_handler);
+    auto base = code.addr; // The code is mapped in one piece and starts at 0 in the file
+    auto off = [&](u64 a) { return a - base; };
+    char s[1536];
+    int n = snprintf(s, sizeof(s), "CRASH type %x esr %x address %lx pc +%lx lr +%lx sp %lx base %lx\ncalls:", d->error_desc, d->esr, d->far.x, off(d->pc.x), off(d->lr.x), d->sp.x, base);
+    for (u64 fp = d->fp.x, i = 0; i < 24 && fp && !(fp & 7); i++) {
+        MemoryInfo info;
+        u32 page;
+        if (R_FAILED(svcQueryMemory(&info, &page, fp)) || !(info.perm & Perm_R) || fp + 16 > info.addr + info.size) break;
+        n += snprintf(s + n, sizeof(s) - n, " +%lx", off(((u64 *) fp)[1]));
+        if (((u64 *) fp)[0] <= fp) break;
+        fp = ((u64 *) fp)[0];
+    }
+    n += snprintf(s + n, sizeof(s) - n, "\nregisters:");
+    for (int i = 0; i < 29; i++) n += snprintf(s + n, sizeof(s) - n, " %lx", d->cpu_gprs[i].x);
+    // Its own file and no stdio: the crash may have happened inside of it
+    FsFileSystem *sd = fsdevGetDeviceFileSystem("sdmc");
+    FsFile f;
+    const char *path = "/switch/TwiceCursed/crash.txt";
+    if (sd) {
+        fsFsDeleteFile(sd, path);
+        if (R_SUCCEEDED(fsFsCreateFile(sd, path, n, 0)) && R_SUCCEEDED(fsFsOpenFile(sd, path, FsOpenMode_Write, &f))) {
+            fsFileWrite(&f, 0, s, n, FsWriteOption_Flush);
+            fsFileClose(&f);
+        }
+    }
+    svcReturnFromException(MAKERESULT(Module_Libnx, LibnxError_ShouldNotHappen));
+}
+
+}
+#endif
+
 int appArgc;
 char **appArgv;
 std::vector<std::string> programArguments; // Without -D settings
@@ -67,6 +114,22 @@ static const std::string home = getenv("APP_HOME") ? getenv("APP_HOME") : "app-h
 void platformThreadStart() {
 }
 #endif
+
+void note(const char *format, ...) {
+#ifdef __SWITCH__
+    static std::mutex lock;
+    std::lock_guard guard(lock);
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "[%6u ms] ", (unsigned) (armTicksToNs(armGetSystemTick() - startTick) / 1000000));
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
+    fflush(stdout);
+    fflush(stderr);
+    fsync(fileno(stderr));
+#endif
+}
 
 void atomicFlush(FILE *f) {
     fflush(f);
