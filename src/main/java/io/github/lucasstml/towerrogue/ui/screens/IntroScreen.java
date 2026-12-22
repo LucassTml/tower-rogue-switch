@@ -38,6 +38,8 @@ import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import io.github.lucasstml.towerrogue.ui.Film;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,7 +58,7 @@ import java.util.function.IntConsumer;
  */
 public final class IntroScreen implements Screen {
     static final int W = 1280, H = 720, FPS = 60;
-    public static final double T0 = 7.0, BAR = TrailerSong.BAR;
+    public static final double T0 = IntroMusic.STUDIO_SECONDS, BAR = TrailerSong.BAR;
     static final double LOGO_SCALE = 2.2, LOGO_Y = 330;
     private static final boolean DEBUG = Boolean.getBoolean("intro.debug");
 
@@ -65,6 +67,9 @@ public final class IntroScreen implements Screen {
     /** Video export: every clip is prepared before its turn, the clock is the frame count, no soundtrack. */
     private final boolean offline;
     private final IntroStage stage;
+    /** Playing everything before the menu from a video, because the console is too slow for five battles a minute live. */
+    private boolean filmed;
+    private BufferedImage picture;
     private final List<Seg> segs = new ArrayList<>();
     private final List<Ev> events = new ArrayList<>();
     private final Random rnd = new Random(42);
@@ -84,7 +89,9 @@ public final class IntroScreen implements Screen {
         this.offline = offline;
         this.stage = new IntroStage(app);
         build();
-        if (!offline) startMusic();
+        if (offline) return;
+        filmed = Film.open("/intro_" + Lang.code() + ".h264");
+        startMusic();
     }
 
     public double seconds() {
@@ -93,6 +100,11 @@ public final class IntroScreen implements Screen {
 
     public boolean finished() {
         return done;
+    }
+
+    /** Where the video ends and the menu comes in, live. */
+    static double filmLength() {
+        return bar(TrailerSong.TITLE_BAR + 2);
     }
 
     /** Where the intro ends (the menu is fully in): the soundtrack's last note has rung out. */
@@ -109,10 +121,7 @@ public final class IntroScreen implements Screen {
         Audio.holdMusic(true);
         Thread th = new Thread(() -> {
             try {
-                float[] studio = IntroMusic.studio(T0);
-                if (!done) Audio.queueTrack(studio);
-                float[] trailer = IntroMusic.trailer();
-                if (!done) Audio.queueTrack(trailer);
+                IntroMusic.play();
             } catch (Throwable ignored) {
                 // the intro simply plays without music
             }
@@ -227,9 +236,11 @@ public final class IntroScreen implements Screen {
             }
             while (eventIndex < events.size() && events.get(eventIndex).t <= t) events.get(eventIndex++).run.run();
             Seg s = segs.get(segIndex);
-            if (s.clip != null && s.clip.ready && !s.clip.failed) s.clip.film();
-            for (Seg old : segs) if (old.clip != null && old.end < t - 0.05) old.clip.dispose();
-            prepare(s);
+            if (!filmed) {
+                if (s.clip != null && s.clip.ready && !s.clip.failed) s.clip.film();
+                for (Seg old : segs) if (old.clip != null && old.end < t - 0.05) old.clip.dispose();
+                prepare(s);
+            }
             stepBits(dt);
             flash *= 0.72;
             shake *= 0.86;
@@ -326,6 +337,7 @@ public final class IntroScreen implements Screen {
         if (done) return;
         done = true;
         if (!offline) Audio.holdMusic(false);
+        if (filmed) Film.close();
         for (Seg s : segs) if (s.clip != null) s.clip.dispose();
         stage.dispose();
         try {
@@ -356,6 +368,13 @@ public final class IntroScreen implements Screen {
         AffineTransform base = g.getTransform();
         try {
             Seg s = segs.get(Math.max(0, segIndex));
+            if (filmed && s.kind != Kind.LAND) {
+                if (picture == null) picture = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
+                Film.show(t, ((DataBufferInt) picture.getRaster().getDataBuffer()).getData());
+                g.drawImage(picture, 0, 0, null);
+                skipHint(g, s);
+                return;
+            }
             double k = (t - s.start) * FPS;
             switch (s.kind) {
                 case STUDIO -> studio(g);
@@ -372,7 +391,7 @@ public final class IntroScreen implements Screen {
                 g.setColor(new Color(1f, 0.96f, 0.88f, (float) Math.min(1, flash)));
                 g.fillRect(0, 0, W, H);
             }
-            skipHint(g, s);
+            if (!offline) skipHint(g, s);
         } catch (Throwable e) {
             if (DEBUG) e.printStackTrace();
             g.setTransform(base);
@@ -741,6 +760,10 @@ public final class IntroScreen implements Screen {
             for (int i = 0; i < sub; i++) shot.tick(bot);
         }
 
+        /** Lets another enemy in, where the clip has a crowd. */
+        void horde() {
+        }
+
         long spent;
 
         final void prep() {
@@ -810,7 +833,7 @@ public final class IntroScreen implements Screen {
     }
 
     /** A crowded board on a late-game budget: the bot builds and upgrades everywhere while a horde streams in. */
-    private Clip epic(String biome, String hero, int speed, int mana, boolean upgrade) {
+    Clip epic(String biome, String hero, int speed, int mana, boolean upgrade) {
         ActDef def = content.biome(biome);
         Clip c = new Clip() {
             final List<WavePlan.Spawn> pool = new ArrayList<>();
@@ -837,6 +860,7 @@ public final class IntroScreen implements Screen {
                 shot.tick(bot);
             }
 
+            @Override
             void horde() {
                 if (pool.isEmpty() || spawned++ % 2 != 0) return;
                 var sp = pool.get(Math.floorMod(spawned * 7 + spawned / 3, pool.size()));
@@ -1141,12 +1165,17 @@ public final class IntroScreen implements Screen {
         Draw.textLeftMid(g, rest, x + kw + 10, y + 13, body, Theme.alpha(Theme.TEXT_DIM, a));
     }
 
+    private static final Map<Integer, BufferedImage> VIGNETTES = new HashMap<>();
+
     private static void vignette(Graphics2D g, double strength) {
-        var was = g.getPaint();
-        g.setPaint(new java.awt.RadialGradientPaint(640, 360, 760, new float[]{0.45f, 1f},
-                new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, (int) (255 * strength))}));
-        g.fillRect(0, 0, W, H);
-        g.setPaint(was);
+        g.drawImage(VIGNETTES.computeIfAbsent((int) (255 * strength), alpha -> {
+            BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D v = img.createGraphics();
+            v.setPaint(new java.awt.RadialGradientPaint(640, 360, 760, new float[]{0.45f, 1f}, new Color[]{new Color(0, 0, 0, 0), new Color(0, 0, 0, alpha)}));
+            v.fillRect(0, 0, W, H);
+            v.dispose();
+            return img;
+        }), 0, 0, null);
     }
 
     private void shakeTransform(Graphics2D g) {

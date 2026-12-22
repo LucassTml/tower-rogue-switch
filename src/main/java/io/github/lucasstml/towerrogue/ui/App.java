@@ -74,7 +74,7 @@ public final class App {
     private final io.github.lucasstml.towerrogue.ui.screens.ItemPickup pickup = new io.github.lucasstml.towerrogue.ui.screens.ItemPickup(this);
     private final List<AchievementDef> heldBack = new ArrayList<>();
 
-    App(Content content, Input input) {
+    public App(Content content, Input input) {
         this.content = content;
         this.input = input;
         this.ui = new Ui(input);
@@ -274,6 +274,11 @@ public final class App {
         return screens.target() instanceof BattleScreen b && b.playing() && !settingsOverlay.isOpen() && !help.isOpen() && !devPanel.isOpen();
     }
 
+    /** The battle on screen while it has the controls, else null. */
+    BattleScreen battleInPlay() {
+        return inBattle() ? (BattleScreen) screens.target() : null;
+    }
+
     /** Plays the intro now; it ends on the main menu (Space, Esc, Enter or a click skip it). */
     public void playIntro() {
         screens.replace(new io.github.lucasstml.towerrogue.ui.screens.IntroScreen(this, false));
@@ -324,7 +329,7 @@ public final class App {
 
     // ================================================================== loop hooks
 
-    void update(double dt) {
+    public void update(double dt) {
         time += dt;
         if (crash == null && !help.isOpen() && !settingsOverlay.isOpen() && (!devPanel.isOpen() || DevPanel.live(this))) screens.update(dt);
     }
@@ -395,7 +400,7 @@ public final class App {
         }
     }
 
-    void renderFrame(Graphics2D g, double frameDt) {
+    public void renderFrame(Graphics2D g, double frameDt) {
         updateMusic();
         if (!heldBack.isEmpty() && run.gambles().isEmpty()) {
             announce(List.copyOf(heldBack));

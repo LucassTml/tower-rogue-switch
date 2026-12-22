@@ -33,15 +33,58 @@ public final class PixelBuffer {
     }
 
     public BufferedImage image() {
+        finish();
         return image;
     }
 
     public Graphics2D graphics() {
+        finish();
         return image.createGraphics();
     }
 
+    // ---- the actual drawing: switch/native/pixels.cpp
+
+    private static native void rect0(int[] data, int w, int h, int head, int x, int y, int rw, int rh, int rgb, int alpha);
+
+    private static native void line0(int[] data, int w, int h, int head, double x1, double y1, double x2, double y2, int size, int rgb, int alpha);
+
+    private static native void ring0(int[] data, int w, int h, int head, double cx, double cy, double r, int thick, int rgb, int alpha, int dash, double phase);
+
+    private static native void ellipse0(int[] data, int w, int h, int head, double cx, double cy, double rx, double ry, int rgb, int alpha, boolean dither);
+
+    private static native void blit0(int[] data, int w, int h, int head, int[] art, int fw, int left, int top, int right, int bottom, int x, int y, int scale, boolean flip, int tint, int tintA, int alpha);
+
+    private static native void arc0(int[] data, int w, int h, int head, double cx, double cy, double r, int thick, double part, int rgb, int alpha);
+
+    private static native void copy0(int[] data, int w, int h, int head, int[] from);
+
+    private static native void grey0(int[] data, int w, int h, int head, int amount);
+
+    private static native void collect0(int[] data, int w, int h, int head);
+
+    private static native void finish0();
+
+    private boolean collecting;
+
+    /**
+     * From now until {@link #image}, drawing is only noted down; then several processor cores do it at once.
+     * One canvas at a time, and the sprites and pictures used must stay alive until then.
+     */
+    public void collect() {
+        collecting = true;
+        collect0(data, w, h, head);
+    }
+
+    private void finish() {
+        if (!collecting) return;
+        collecting = false;
+        finish0();
+    }
+
+    private static native void fade0(int[] data, int[] towards, int from, int n, int amount);
+
     public void copyFrom(PixelBuffer o) {
-        System.arraycopy(o.data, 0, data, 0, data.length);
+        copy0(data, w, h, head, o.data);
     }
 
     /** {@code a} blended towards {@code b} by {@code t}/256. */
@@ -58,13 +101,7 @@ public final class PixelBuffer {
 
     /** Solid or translucent rectangle in exact virtual pixels. */
     public void rect(int x, int y, int rw, int rh, int rgb, int alpha) {
-        int x0 = Math.max(0, x), y0 = Math.max(0, y + head), x1 = Math.min(w, x + rw), y1 = Math.min(h + head, y + rh + head);
-        if (alpha <= 0) return;
-        for (int yy = y0; yy < y1; yy++) {
-            int i = yy * w + x0, end = yy * w + x1;
-            if (alpha >= 256) while (i < end) data[i++] = rgb;
-            else for (; i < end; i++) data[i] = mix(data[i], rgb, alpha);
-        }
+        if (alpha > 0) rect0(data, w, h, head, x, y, rw, rh, rgb, alpha);
     }
 
     /** Square of {@code size} art pixels centred on a point. */
@@ -73,43 +110,14 @@ public final class PixelBuffer {
         rect(snap(x - s / 2.0), snap(y - s / 2.0), s, s, rgb, alpha);
     }
 
-    /** One art pixel at art coordinates. */
-    private void art(int ax, int ay, int rgb, int alpha) {
-        rect(ax * DOT, ay * DOT, DOT, DOT, rgb, alpha);
-    }
-
     /** Straight line, {@code size} art pixels thick; its pixels never overlap, so translucent lines stay even. */
     public void line(double x1, double y1, double x2, double y2, int size, int rgb, int alpha) {
-        boolean flat = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
-        double span = flat ? x2 - x1 : y2 - y1;
-        int n = (int) (Math.abs(span) / DOT), s = size * DOT, last = Integer.MIN_VALUE;
-        for (int i = 0; i <= n; i++) {
-            double t = n == 0 ? 0 : i / (double) n;
-            int x = snap(x1 + (x2 - x1) * t - (flat ? 0 : s / 2.0)), y = snap(y1 + (y2 - y1) * t - (flat ? s / 2.0 : 0));
-            if ((flat ? x : y) == last) continue;
-            last = flat ? x : y;
-            rect(x, y, flat ? DOT : s, flat ? s : DOT, rgb, alpha);
-        }
+        line0(data, w, h, head, x1, y1, x2, y2, size, rgb, alpha);
     }
 
     /** Pixel circle outline, {@code thick} art pixels wide. With {@code dash} > 0 only every other group of pixels is drawn. */
     public void ring(double cx, double cy, double r, int thick, int rgb, int alpha, int dash, double phase) {
-        double R = r / DOT, in = Math.max(0, R - thick);
-        int acx = (int) Math.floor(cx / DOT), acy = (int) Math.floor(cy / DOT), m = (int) Math.ceil(R);
-        for (int y = -m; y <= m; y++) {
-            double o2 = R * R - y * y, i2 = in * in - y * y;
-            if (o2 < 0) continue;
-            int xo = (int) Math.floor(Math.sqrt(o2)), xi = i2 > 0 ? (int) Math.floor(Math.sqrt(i2)) + 1 : 0;
-            for (int x = xi; x <= xo; x++) {
-                if (dash == 0 || on(x, y, dash, phase, R)) art(acx + x, acy + y, rgb, alpha);
-                if (x != 0 && (dash == 0 || on(-x, y, dash, phase, R))) art(acx - x, acy + y, rgb, alpha);
-            }
-        }
-    }
-
-    private static boolean on(int x, int y, int dash, double phase, double r) {
-        double len = (Math.atan2(y, x) + phase) * r;
-        return Math.floorMod((int) Math.floor(len / dash), 2) == 0;
+        ring0(data, w, h, head, cx, cy, r, thick, rgb, alpha, dash, phase);
     }
 
     public void ring(double cx, double cy, double r, int thick, int rgb, int alpha) {
@@ -118,13 +126,7 @@ public final class PixelBuffer {
 
     /** Filled pixel ellipse. {@code dither} draws a checkerboard, which reads as a lighter veil. */
     public void ellipse(double cx, double cy, double rx, double ry, int rgb, int alpha, boolean dither) {
-        double ax = rx / DOT, ay = ry / DOT;
-        int acx = (int) Math.floor(cx / DOT), acy = (int) Math.floor(cy / DOT), m = (int) Math.floor(ay);
-        for (int y = -m; y <= m; y++) {
-            int span = (int) Math.floor(ax * Math.sqrt(Math.max(0, 1 - (y * y) / (ay * ay))));
-            if (!dither) rect((acx - span) * DOT, (acy + y) * DOT, (span * 2 + 1) * DOT, DOT, rgb, alpha);
-            else for (int x = -span; x <= span; x++) if (((acx + x + acy + y) & 1) == 0) art(acx + x, acy + y, rgb, alpha);
-        }
+        ellipse0(data, w, h, head, cx, cy, rx, ry, rgb, alpha, dither);
     }
 
     public void disc(double cx, double cy, double r, int rgb, int alpha) {
@@ -138,57 +140,7 @@ public final class PixelBuffer {
      * @param alpha 256 = opaque
      */
     public void blit(Strip s, int frame, int x, int y, int scale, boolean flip, int tint, int tintA, int alpha) {
-        int[] src = s.px[Math.floorMod(frame, s.frames)];
-        int fw = s.fw;
-        if (scale == 2 && alpha >= 256 && y + s.top * 2 >= -head && y + s.bottom * 2 <= h && x >= 0 && x + fw * 2 <= w) {
-            blitDouble(s, src, x, y, flip, tint, tintA);
-            return;
-        }
-        for (int sy = s.top; sy < s.bottom; sy++) {
-            int dy = y + sy * scale + head;
-            int ya = Math.max(0, dy), yb = Math.min(h + head, dy + scale);
-            if (ya >= yb) continue;
-            for (int sx = s.left; sx < s.right; sx++) {
-                int c = src[sy * fw + sx], a = c >>> 24;
-                if (a == 0) continue;
-                int dx = x + (flip ? fw - 1 - sx : sx) * scale;
-                int xa = Math.max(0, dx), xb = Math.min(w, dx + scale);
-                if (xa >= xb) continue;
-                c &= 0xFFFFFF;
-                if (tintA > 0) c = mix(c, tint, tintA);
-                int k = a == 255 ? alpha : (a * alpha) >> 8;
-                for (int yy = ya; yy < yb; yy++) {
-                    int row = yy * w;
-                    if (k >= 256) for (int xx = xa; xx < xb; xx++) data[row + xx] = c;
-                    else for (int xx = xa; xx < xb; xx++) data[row + xx] = mix(data[row + xx], c, k);
-                }
-            }
-        }
-    }
-
-    /** The common case, fully on the canvas and opaque: every art pixel becomes a 2x2 block. */
-    private void blitDouble(Strip s, int[] src, int x, int y, boolean flip, int tint, int tintA) {
-        int fw = s.fw, step = flip ? -1 : 1;
-        for (int sy = s.top; sy < s.bottom; sy++) {
-            int di = (y + sy * 2 + head) * w + x + (flip ? fw - 1 - s.left : s.left) * 2, si = sy * fw + s.left;
-            for (int sx = s.left; sx < s.right; sx++, si++, di += step * 2) {
-                int c = src[si], a = c >>> 24;
-                if (a == 0) continue;
-                if (tintA > 0) c = mix(c, tint, tintA);
-                if (a == 255) {
-                    c &= 0xFFFFFF;
-                    data[di] = c;
-                    data[di + 1] = c;
-                    data[di + w] = c;
-                    data[di + w + 1] = c;
-                } else {
-                    data[di] = mix(data[di], c, a);
-                    data[di + 1] = mix(data[di + 1], c, a);
-                    data[di + w] = mix(data[di + w], c, a);
-                    data[di + w + 1] = mix(data[di + w + 1], c, a);
-                }
-            }
-        }
+        blit0(data, w, h, head, s.px[Math.floorMod(frame, s.frames)], s.fw, s.left, s.top, s.right, s.bottom, x, y, scale, flip, tint, tintA, alpha);
     }
 
     /** Draws a frame rotated in steps of 22.5 degrees around its centre, nearest neighbour on the art grid. */
@@ -206,20 +158,12 @@ public final class PixelBuffer {
 
     /** Clockwise arc starting at the top that covers {@code part} (0..1) of a circle: a countdown. */
     public void arc(double cx, double cy, double r, int thick, double part, int rgb, int alpha) {
-        int n = (int) (r * Math.PI * 2 / DOT);
-        for (int i = 0; i < n * part; i++) {
-            double a = -Math.PI / 2 + i * Math.PI * 2 / n;
-            dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, thick, rgb, alpha);
-        }
+        arc0(data, w, h, head, cx, cy, r, thick, part, rgb, alpha);
     }
 
     /** Moves one row (counted from the top of the picture) a little closer to another picture. */
     public void fadeRowTo(PixelBuffer o, int row, int amount) {
-        for (int i = row * w, end = i + w; i < end; i++) {
-            if (data[i] == o.data[i]) continue;
-            int m = mix(data[i], o.data[i], amount);
-            data[i] = m == data[i] ? o.data[i] : m;
-        }
+        fade0(data, o.data, row * w, w, amount);
     }
 
     /** Blends the whole picture towards a colour. */
@@ -230,9 +174,6 @@ public final class PixelBuffer {
     /** Drains the colour out of the picture ({@code amount} 0..256). */
     public void desaturate(int amount) {
         if (amount <= 0) return;
-        for (int i = 0; i < data.length; i++) {
-            int c = data[i], y = ((c >> 16 & 255) * 77 + (c >> 8 & 255) * 150 + (c & 255) * 29) >> 8;
-            data[i] = mix(c, y * 0x010101, amount);
-        }
+        grey0(data, w, h, head, amount);
     }
 }

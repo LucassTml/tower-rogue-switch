@@ -289,6 +289,7 @@ final class Battlefield {
     void render(Graphics2D g, double ox, double oy, Focus f, java.util.function.Consumer<PixelBuffer> under,
                 java.util.function.Consumer<PixelBuffer> overlay) {
         PixelBuffer b = board;
+        b.collect();
         b.copyFrom(ground);
         for (int x = 0; x < BattleMap.COLS; x++) {
             for (int y = 0; y < BattleMap.ROWS; y++) {

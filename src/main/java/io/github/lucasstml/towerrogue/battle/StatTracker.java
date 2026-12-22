@@ -1,5 +1,6 @@
 package io.github.lucasstml.towerrogue.battle;
 
+import io.github.lucasstml.towerrogue.content.DamageType;
 import io.github.lucasstml.towerrogue.core.Stats;
 
 /**
@@ -7,6 +8,12 @@ import io.github.lucasstml.towerrogue.core.Stats;
  * changes the simulation, so it cannot affect determinism. Keys are listed in docs/DESIGN.md.
  */
 final class StatTracker {
+    private static final String[] DAMAGE_KEYS = new String[DamageType.values().length];
+
+    static {
+        for (DamageType t : DamageType.values()) DAMAGE_KEYS[t.ordinal()] = "damage.type." + t.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
     private final Stats stats;
     private boolean leakedThisWave;
     /** Tick of the last cast, so kills a power makes on the spot can be told apart from tower kills. */
@@ -69,9 +76,9 @@ final class StatTracker {
 
     void damage(Hit h, double dealt) {
         long d = Math.round(dealt);
-        stats.add("damage.type." + h.type.name().toLowerCase(java.util.Locale.ROOT), d);
+        stats.add(DAMAGE_KEYS[h.type.ordinal()], d);
         if (h.crit) stats.add("crits", 1);
-        stats.max("hit", d);
+        stats.high("max.hit", d);
     }
 
     /** Totals only known at the end of the battle. */

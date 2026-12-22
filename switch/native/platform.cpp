@@ -7,6 +7,7 @@
 #include "java/time/LocalDateTime.h"
 #include "java/util/Numbers.h"
 #include "platform.h"
+#include "pool.h"
 
 #include <cstdarg>
 #include <mutex>
@@ -92,28 +93,28 @@ extern "C" int __wrap___syscall_thread_create(struct __pthread_t **thread, void 
     return __real___syscall_thread_create(thread, func, arg, stack, stack ? size : std::max(size, (size_t) 2 << 20));
 }
 
-/// New threads start on the first core only; this lets the system put them on any core the game may use.
-void platformThreadStart() {
+/// New threads all start with the lowest priority on the first core. A lower number goes first; the game has cores 0 to 2.
+void threadRole(Role role) {
+    static std::atomic_int helpers;
+    static const struct { int priority, core; } ROLES[] = { { 0x2B, 1 }, { 0x2C, 0 }, { 0x2D, 0 }, { 0x2E, 2 }, { 0x3B, 2 } };
+    auto r = ROLES[(int) role];
+    if (role == Role::Helper) r.core = 1 + helpers++ % 2;
+    svcSetThreadPriority(CUR_THREAD_HANDLE, r.priority);
     u64 mask = 0;
-    if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && mask) {
-        static std::atomic_int next;
-        int core = -1;
-        for (int i = 0, k = ++next; i < 64; i++) {
-            int c = (k + i) % 64;
-            if (mask >> c & 1 && c < 3) {
-                core = c;
-                break;
-            }
-        }
-        svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, (u32) mask & 7);
-    }
+    if (R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && (mask >> r.core & 1))
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, r.core, (u32) mask & 7);
 }
 #else
 static const std::string home = getenv("APP_HOME") ? getenv("APP_HOME") : "app-home", resources = getenv("APP_RES") ? getenv("APP_RES") : "res";
 
-void platformThreadStart() {
+void threadRole(Role) {
 }
 #endif
+
+void platformThreadStart(const char *name) {
+    std::string_view n = name ? name : "";
+    threadRole(n == "Main" ? Role::Game : n == "audio" ? Role::Sound : n == "GC" ? Role::Collector : Role::Background);
+}
 
 void note(const char *format, ...) {
 #ifdef __SWITCH__
@@ -219,6 +220,10 @@ static std::string pathOf(jcontext ctx, jobject s) {
     std::string out;
     for (char c : text(ctx, s)) if (c != '/' || !out.ends_with('/')) out += c;
     return out;
+}
+
+extern "C++" std::string resourcePath(jcontext ctx, jobject name) {
+    return resources + pathOf(ctx, name);
 }
 
 jobject SM_java_nio_file_Files_resourceRoot_R_java_lang_String(jcontext ctx) {

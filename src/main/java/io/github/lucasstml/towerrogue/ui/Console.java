@@ -27,6 +27,9 @@ final class Console {
 
     static native void close();
 
+    /** Cleans up memory now if it is worth it; the short stop goes unnoticed while a new screen opens. */
+    static native void tidy();
+
     /** Frees the app file so that an update can take its place. */
     static native void releaseFiles();
 

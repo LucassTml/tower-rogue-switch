@@ -52,6 +52,79 @@ static bool scriptStep(float *s, int &buttons) {
 }
 #endif
 
+extern float lastPause;
+extern int collections;
+
+/// Keeps 60 pictures a second with as little power as possible: the processor runs at its normal 1020 MHz and gets the
+/// console's 1785 MHz only while a picture takes too long. Also notes how it went, for the log.
+struct Pace {
+    using Clock = std::chrono::steady_clock;
+    static constexpr double SPEEDUP = 1785.0 / 1020;
+    Clock::time_point start, uploading, last;
+    bool fast = true, counting = false;
+    int slow = 0, easy = 0;
+    int frames = 0, late = 0, boosted = 0, seen = 0;
+    double sum = 0, worst = 0, upload = 0, time = 0;
+    std::string lines; // Written when a screen changes: the SD card would hold up the game
+
+    static double ms(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
+
+    void clock(bool on) {
+        if (on == fast) return;
+        fast = on;
+        slow = easy = 0;
+#ifdef __SWITCH__
+        appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
+#endif
+    }
+
+    void begin() { start = Clock::now(); }
+
+    void drawn() { uploading = Clock::now(); }
+
+    void shown() {
+        auto now = Clock::now();
+        double busy = ms(uploading - start), whole = ms(now - last);
+        last = now;
+        if (!counting) { // The first one includes loading
+            counting = true;
+            return;
+        }
+        if (fast) {
+            // Down again after three quiet seconds, if that leaves room at the lower speed
+            easy = busy * SPEEDUP < 11 ? easy + 1 : 0;
+            if (easy > 180) clock(false);
+        } else {
+            slow = busy > 13 ? slow + 2 : std::max(0, slow - 1); // The intro's video needs work for every other picture only
+            if (slow >= 5 || busy > 30) clock(true);
+        }
+        frames++, sum += busy, time += whole, upload += ms(now - uploading), boosted += fast;
+        worst = std::max(worst, busy), late += whole > 20;
+        if (frames == 600) sumUp();
+    }
+
+    void sumUp() {
+        if (!frames) return;
+        char s[200];
+        snprintf(s, sizeof(s), "speed: %.1f pictures/s, work %.1f ms (worst %.0f), late %d of %d, fast clock %d%%, %d clean-ups (last %.0f ms)\n",
+                frames * 1000 / time, sum / frames, worst, late, frames, boosted * 100 / frames, collections - seen, lastPause);
+        seen = collections;
+        if (lines.size() < 20000) lines += s;
+        frames = late = boosted = 0;
+        sum = worst = upload = time = 0;
+    }
+
+    void report() {
+        sumUp();
+        if (lines.empty()) return;
+        lines.pop_back();
+        note("\n%s", lines.c_str());
+        lines.clear();
+    }
+};
+
+static Pace pace;
+
 extern "C" {
 
 jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jcontext ctx, jint w, jint h) {
@@ -85,6 +158,7 @@ jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jconte
 }
 
 jint SM_io_github_lucasstml_towerrogue_ui_Console_poll_Array1_float_R_int(jcontext ctx, jobject state) {
+    pace.begin();
     auto s = (float *) ((jarray) NULL_CHECK(state))->data;
     int buttons = 0;
     SDL_Event event;
@@ -149,17 +223,17 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
         shot.clear();
     }
 #endif
+    pace.drawn();
     SDL_UpdateTexture(texture, nullptr, data, w * 4);
     Waiting waiting(ctx);
     SDL_RenderCopy(renderer, texture, nullptr, nullptr);
     SDL_RenderPresent(renderer);
 #ifdef __SWITCH__
-    static int shown;
-    static u64 last;
-    if (!shown++) note("first picture shown");
-    if (shown % 600 == 0) note("%.1f pictures a second", 600e9 / armTicksToNs(armGetSystemTick() - last)), last = armGetSystemTick();
-    if (shown == 1) last = armGetSystemTick();
+    static bool shown;
+    if (!shown) note("first picture shown");
+    shown = true;
 #endif
+    pace.shown();
 }
 
 jobject SM_io_github_lucasstml_towerrogue_ui_Console_keyboard_java_lang_String_java_lang_String_int_R_java_lang_String(jcontext ctx, jobject hint, jobject old, jint max) {
@@ -186,7 +260,15 @@ jobject SM_io_github_lucasstml_towerrogue_ui_Console_keyboard_java_lang_String_j
     return good ? (jobject) stringFromNative(ctx, answer.c_str()) : nullptr;
 }
 
+void tidyHeap(jcontext ctx);
+
+void SM_io_github_lucasstml_towerrogue_ui_Console_tidy(jcontext ctx) {
+    pace.report();
+    tidyHeap(ctx);
+}
+
 void SM_io_github_lucasstml_towerrogue_ui_Console_close(jcontext ctx) {
+    pace.report();
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);

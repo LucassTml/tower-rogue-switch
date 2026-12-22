@@ -29,7 +29,8 @@ The NSP is installed **once**. Updates replace the `.nro`, from inside the game.
 | Y | Upgrade the selected tower |
 | Left stick click | Change its target |
 | L / R | Pause / speed |
-| ZL (hold) | Keep building; with the right stick: scroll |
+| ZL | Next tower. Held: keep building; with the right stick: scroll |
+| Right stick click | To the tower shop, and back |
 | Arrow buttons | Powers in battle, selection elsewhere |
 | − | Help |
 | Touch | Tap to click, drag sliders and lists, hold to read what something does |

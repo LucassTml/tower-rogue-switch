@@ -962,6 +962,7 @@ struct Context {
     char *stackBase{}, *stackLow{}; // The native stack while the thread is stopped, searched for objects like the frames
     uintptr_t registers[12]{};
     void *freeSlots[33]{}; // Free memory for small objects, by size in units of 16 bytes
+    struct { const char *text; jstring value; } literals[1024]{}; // Constant strings already looked up; they never move
     struct { jclass type, interface; int method, offset; } methodCache[1024]{};
     struct { jclass type, object; bool result; } typeCache[512]{};
 };

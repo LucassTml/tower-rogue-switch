@@ -47,6 +47,16 @@ public final class Main {
         }
         if (args.length > 0 && args[0].equals("--check-progression")) System.exit(RunSimulator.checkProgression(content));
         if (args.length > 2 && args[0].equals("--screenshot")) System.exit(Screenshots.run(content, args));
+        if (args.length > 1 && args[0].equals("--write-sounds")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            io.github.lucasstml.towerrogue.audio.SoundFile.write(out);
+            java.nio.file.Files.write(java.nio.file.Path.of(args[1]), out.toByteArray());
+            System.exit(0);
+        }
+        if (args.length > 2 && args[0].equals("--film")) System.exit(io.github.lucasstml.towerrogue.ui.screens.StressTest.film(content, args[1], args[2]));
+        if (args.length > 1 && args[0].equals("--stress")) {
+            System.exit(io.github.lucasstml.towerrogue.ui.screens.StressTest.run(content, args[1], args.length > 2 ? Integer.parseInt(args[2]) : 300));
+        }
         GameApp.launch(content);
     }
 }

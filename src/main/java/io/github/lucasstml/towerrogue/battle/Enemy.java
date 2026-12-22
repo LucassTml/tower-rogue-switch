@@ -21,6 +21,9 @@ public final class Enemy {
     public final int wave;
     /** HP scale of this enemy (act/floor/difficulty); summons inherit it. */
     public final double scale;
+    /** Asked for many thousand times a tick, and they never change. */
+    private final boolean elite, flies;
+    private final double radius;
 
     Lane lane;
     int laneIndex;
@@ -74,10 +77,13 @@ public final class Enemy {
         this.affixes = List.copyOf(affixes);
         this.wave = wave;
         this.scale = scale;
+        this.elite = !this.affixes.isEmpty();
+        this.flies = def.flying();
+        this.radius = def.radius() * (elite ? 1.15 : 1.0);
     }
 
     public boolean elite() {
-        return !affixes.isEmpty();
+        return elite;
     }
 
     public boolean boss() {
@@ -85,11 +91,11 @@ public final class Enemy {
     }
 
     public boolean flying() {
-        return def.flying() && grounded <= 0;
+        return flies && grounded <= 0;
     }
 
     public double radius() {
-        return def.radius() * (elite() ? 1.15 : 1.0);
+        return radius;
     }
 
     public double resistance(DamageType t) {

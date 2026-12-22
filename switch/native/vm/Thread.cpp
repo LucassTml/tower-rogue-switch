@@ -10,7 +10,7 @@
 #include <cstring>
 #include <thread>
 
-void platformThreadStart();
+void platformThreadStart(const char *name);
 void note(const char *format, ...);
 extern std::vector<std::string> programArguments;
 
@@ -18,7 +18,8 @@ extern "C" {
 
 void threadEntrypoint(jcontext ctx, jthread thread) {
     attachThread(ctx);
-    platformThreadStart();
+    // The name is only a constant for the threads that matter here
+    platformThreadStart(thread->F_name ? stringToNative(ctx, (jstring) thread->F_name) : nullptr);
 
     try {
         jtype frame[1];

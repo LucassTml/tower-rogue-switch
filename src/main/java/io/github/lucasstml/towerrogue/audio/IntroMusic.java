@@ -5,7 +5,19 @@ package io.github.lucasstml.towerrogue.audio;
  * {@link Audio#queueTrack}: the quiet menu tune under the studio card, then the trailer's own track.
  */
 public final class IntroMusic {
+    /** Length of the studio card, before the trailer. */
+    public static final double STUDIO_SECONDS = 7;
+
     private IntroMusic() {
+    }
+
+    /** Queues the whole soundtrack, from the file made by {@link SoundFile}. */
+    public static void play() {
+        try {
+            SoundFile.intro(Audio::queueTrack);
+        } catch (java.io.IOException e) {
+            System.err.println("No intro music: " + e.getMessage());
+        }
     }
 
     /** The menu tune for {@code seconds}, faded in and out, as interleaved stereo. */

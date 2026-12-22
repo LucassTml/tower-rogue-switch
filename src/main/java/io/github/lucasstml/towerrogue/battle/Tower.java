@@ -447,7 +447,7 @@ public final class Tower {
         Enemy best = null;
         int most = 0;
         for (Enemy e : b.targeting().allInRange(this, b.enemies())) {
-            int n = b.targeting().inRadius(e.x, e.y, r, layer, b.enemies()).size() + (e.canBeHurtBy(this) ? 1000 : 0);
+            int n = b.targeting().countInRadius(e.x, e.y, r, layer, b.enemies()) + (e.canBeHurtBy(this) ? 1000 : 0);
             if (n > most) {
                 most = n;
                 best = e;
@@ -785,7 +785,7 @@ public final class Tower {
         Enemy best = primary;
         int most = -1;
         for (Enemy e : b.targeting().allInRange(this, b.enemies())) {
-            int n = b.targeting().inRadius(e.x, e.y, r, layer, b.enemies()).size() + (e.canBeHurtBy(this) ? 1000 : 0);
+            int n = b.targeting().countInRadius(e.x, e.y, r, layer, b.enemies()) + (e.canBeHurtBy(this) ? 1000 : 0);
             if (n > most) {
                 most = n;
                 best = e;

@@ -1,5 +1,6 @@
 #include "io/github/lucasstml/towerrogue/Main.h"
 #include "platform.h"
+#include "pool.h"
 #include <cstring>
 #include <exception>
 #include <string>
@@ -28,6 +29,16 @@ extern char __executable_start;
 static uintptr_t samples[200000];
 static int sampleCount;
 
+// JPROF=file: the Java methods running at each sample, outermost first
+static const char *stacks[60000][40];
+
+static void sampleJava(int, siginfo_t *, void *) {
+    auto ctx = getThreadContext();
+    if (!ctx) return;
+    int i = __atomic_fetch_add(&sampleCount, 1, __ATOMIC_RELAXED), n = std::min(ctx->stackDepth, 39);
+    if (i < 60000) for (int k = 0; k < n; k++) stacks[i][k] = ctx->frames[k].info ? ctx->frames[k].info->method : nullptr;
+}
+
 static void sample(int, siginfo_t *, void *c) {
     int i = __atomic_fetch_add(&sampleCount, 1, __ATOMIC_RELAXED);
     if (i < 200000) samples[i] = (uintptr_t) ((ucontext_t *) c)->uc_mcontext.gregs[REG_RIP] - (uintptr_t) &__executable_start;
@@ -35,7 +46,7 @@ static void sample(int, siginfo_t *, void *c) {
 
 static void profile() {
     struct sigaction a{};
-    a.sa_sigaction = sample;
+    a.sa_sigaction = getenv("JPROF") ? sampleJava : sample;
     a.sa_flags = SA_SIGINFO | SA_RESTART;
     sigaction(SIGPROF, &a, nullptr);
     itimerval t{ { 0, 1000 }, { 0, 1000 } };
@@ -43,6 +54,15 @@ static void profile() {
     atexit([] {
         itimerval off{};
         setitimer(ITIMER_PROF, &off, nullptr);
+        if (auto name = getenv("JPROF")) {
+            FILE *j = fopen(name, "w");
+            for (int i = 0; i < std::min(sampleCount, 60000); i++) {
+                for (auto m : stacks[i]) if (m) fprintf(j, "%s;", m);
+                fputc('\n', j);
+            }
+            fclose(j);
+            return;
+        }
         FILE *f = fopen(getenv("PROF"), "w");
         for (int i = 0; i < std::min(sampleCount, 200000); i++) fprintf(f, "%lx\n", samples[i]);
         fclose(f);
@@ -55,7 +75,7 @@ int main(int argc, char **argv) {
     appArgv = argv;
 #ifndef __SWITCH__
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0); // So that a debugger may look at a stuck test
-    if (getenv("PROF")) profile();
+    if (getenv("PROF") || getenv("JPROF")) profile();
     for (int i = 1; i < argc; i++)
         if (strncmp(argv[i], "-D", 2)) programArguments.push_back(argv[i]);
 #endif
@@ -107,10 +127,12 @@ int main(int argc, char **argv) {
     note("game over, code %d", exitCode);
     fflush(nullptr);
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+    endHelpers();
     // The loader unloads the program next, which no thread may still be running in
     if (!joinThreads()) svcExitProcess();
 #else
     runVM(SM_io_github_lucasstml_towerrogue_Main_main_Array1_java_lang_String);
+    endHelpers();
     joinThreads();
 #endif
     return exitCode;

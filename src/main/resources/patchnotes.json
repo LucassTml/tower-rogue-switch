@@ -1,5 +1,50 @@
 [
  {
+  "version": "3.2.7",
+  "date": "2026-12-22",
+  "title": {
+   "en": "Smoother on the Switch",
+   "pt": "Mais fluido no Switch"
+  },
+  "sections": [
+   {
+    "kind": "new",
+    "en": [
+     "ZL jumps from one placed tower to the next, ready to upgrade or sell.",
+     "Click the right stick to jump to the tower shop, and again to go back to where you were."
+    ],
+    "pt": [
+     "ZL pula de uma torre construída para a próxima, pronta para melhorar ou vender.",
+     "Clique o analógico direito para ir à loja de torres, e de novo para voltar aonde você estava."
+    ]
+   },
+   {
+    "kind": "change",
+    "en": [
+     "Crowded battles and the intro are drawn much faster, using all of the console's processor cores.",
+     "The processor only runs at its high speed when a battle needs it, which saves battery.",
+     "Quit is gone from the main menu: use the HOME button."
+    ],
+    "pt": [
+     "Batalhas cheias e a abertura são desenhadas muito mais rápido, usando todos os núcleos do processador do console.",
+     "O processador só usa a velocidade alta quando a batalha precisa, o que economiza bateria.",
+     "O botão Sair saiu do menu principal: use o botão HOME."
+    ]
+   },
+   {
+    "kind": "fix",
+    "en": [
+     "The intro's music plays from the start.",
+     "Fewer short hitches in the middle of a battle."
+    ],
+    "pt": [
+     "A música da abertura toca desde o começo.",
+     "Menos engasgos curtos no meio da batalha."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.6",
   "date": "2026-12-22",
   "title": {

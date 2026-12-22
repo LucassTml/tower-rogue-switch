@@ -33,6 +33,7 @@ public final class GameApp {
         BufferedImage screen = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         long last = System.nanoTime();
         double accumulator = 0, time = 0;
+        Screen shown = null;
         while (!app.quitRequested()) {
             long now = System.nanoTime();
             double frameTime = Math.min(0.25, (now - last) / 1e9);
@@ -47,8 +48,10 @@ public final class GameApp {
                     app.update(DT);
                     accumulator -= DT;
                 }
-                g.setColor(Color.BLACK);
-                g.fillRect(0, 0, WIDTH, HEIGHT);
+                if (!app.inBattle()) { // the battle covers everything itself
+                    g.setColor(Color.BLACK);
+                    g.fillRect(0, 0, WIDTH, HEIGHT);
+                }
                 applyHints(g);
                 app.renderFrame(g, frameTime);
             } catch (Throwable t) {
@@ -58,6 +61,10 @@ public final class GameApp {
             Graphics2D top = screen.createGraphics();
             pad.draw(top, time);
             Console.show(screen.data, WIDTH, HEIGHT);
+            if (app.currentScreen() != shown) {
+                shown = app.currentScreen();
+                Console.tidy();
+            }
         }
         app.shutdown();
         Audio.stop();

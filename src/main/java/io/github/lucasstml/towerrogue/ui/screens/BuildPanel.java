@@ -35,6 +35,9 @@ final class BuildPanel {
     private final Battle battle;
     private List<String> ids;
     private int page;
+    /** Where the first blueprint was drawn, and the one picked last. */
+    private double gridX, gridY;
+    private String lastPick;
 
     BuildPanel(App app, BattleScreen screen) {
         this.app = app;
@@ -49,6 +52,15 @@ final class BuildPanel {
             if (ui.in.keyPressed(KeyEvent.VK_1 + i)) screen.pick(ids.get(page * PAGE + i));
         }
         if (pages() > 1 && ui.in.keyPressed(KeyEvent.VK_0)) page = (page + 1) % pages();
+    }
+
+    /** The middle of the blueprint picked last, else of the first one; null before the first frame. */
+    double[] spot() {
+        if (ids.isEmpty() || gridX == 0) return null;
+        int i = Math.max(0, ids.indexOf(lastPick));
+        page = i / PAGE;
+        i %= PAGE;
+        return new double[]{gridX + i % COLS * (CELL + GAP) + CELL / 2.0, gridY + i / COLS * (CELL + GAP) + CELL / 2.0};
     }
 
     private int pages() {
@@ -72,6 +84,8 @@ final class BuildPanel {
         double gy = y + 22;
         int from = page * PAGE, n = Math.min(PAGE, ids.size() - from);
         for (int i = 0; i < n; i++) cell(g, ui, i, ids.get(from + i), x + i % COLS * (CELL + GAP), gy + i / COLS * (CELL + GAP));
+        gridX = x;
+        gridY = gy;
         int rows = pages > 1 ? ROWS : (n + COLS - 1) / COLS;
         double py = gy + rows * (CELL + GAP) + 6;
         if (screen.selected() != null) selectedPanel(g, ui, screen.selected(), x, py, w, bottom - py);
@@ -106,15 +120,18 @@ final class BuildPanel {
         }
         if (index < 9) Widgets.keycap(g, String.valueOf(index + 1), x + 1, y + 1);
         if (hover) Widgets.towerTooltip(ui, app, def, tier);
-        if (ui.clicked(x, y, CELL, CELL)) screen.pick(id);
+        if (ui.clicked(x, y, CELL, CELL)) {
+            lastPick = id;
+            screen.pick(id);
+        }
     }
 
     private static void hints(Graphics2D g, double x, double y, double w, double h) {
         if (h < 60) return;
         Draw.fillRound(g, x, y, w, h, 10, new Color(0x1A1420));
         String[] lines = {
-                "Pick a blueprint, then a tile. Hold ZL to keep building, B cancels.",
-                "Select a tower to upgrade (Y), specialize, sell or change its target (left stick click).",
+                "Click the right stick for the blueprints, pick one, then a tile. Hold ZL to keep building, B cancels.",
+                "ZL goes from tower to tower: upgrade (Y), specialize, sell or change its target (left stick click).",
                 "Glowing rune tiles empower towers. Selling is free before the first wave."
         };
         double ly = y + 22;

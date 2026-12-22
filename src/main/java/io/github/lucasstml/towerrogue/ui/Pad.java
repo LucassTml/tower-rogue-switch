@@ -1,5 +1,7 @@
 package io.github.lucasstml.towerrogue.ui;
 
+import io.github.lucasstml.towerrogue.ui.screens.BattleScreen;
+
 import java.awt.Canvas;
 import java.awt.Component;
 import java.awt.Graphics2D;
@@ -41,6 +43,9 @@ final class Pad {
     private boolean down, wantUp, typing;
     private boolean finger, dragging, scrolling;
     private double startX, startY, lastY, since;
+    /** The tile the shop shortcut left, to go back to; and whether it led to the shop. */
+    private double homeX = -1, homeY;
+    private boolean shopping;
 
     Pad(Input input, App app) {
         this.input = input;
@@ -66,6 +71,9 @@ final class Pad {
         // ZL held while building keeps the same tower in hand, like Shift.
         key(new int[]{Console.ZL, KeyEvent.VK_SHIFT}, pressed, released);
 
+        BattleScreen fight = battle ? app.battleInPlay() : null;
+        if (fight == null) shopping = false;
+        else shortcuts(fight, pressed);
         pointer(dt);
         items(dt, battle ? 0 : b);
         touch(dt);
@@ -87,6 +95,35 @@ final class Pad {
         }
         text();
         return true;
+    }
+
+    /** ZL: the next tower. Right stick click: the tower shop, and back to the same tile; picking one also goes back. */
+    private void shortcuts(BattleScreen fight, int pressed) {
+        if ((pressed & Console.ZL) != 0 && !fight.building()) go(fight.nextTower(p[0], p[1]));
+        boolean inShop = shopping && p[0] >= BattleScreen.BX + BattleScreen.BW;
+        if ((pressed & Console.STICK_R) != 0) {
+            if (inShop) back();
+            else {
+                boolean onBoard = p[0] < BattleScreen.BX + BattleScreen.BW && p[1] >= BattleScreen.BY && p[1] < BattleScreen.BY + BattleScreen.BH;
+                homeX = onBoard ? p[0] : BattleScreen.BX + BattleScreen.BW / 2.0;
+                homeY = onBoard ? p[1] : BattleScreen.BY + BattleScreen.BH / 2.0;
+                go(fight.shop());
+                shopping = true;
+            }
+        } else if (inShop && fight.building() && !down) back();
+    }
+
+    private void back() {
+        shopping = false;
+        go(new double[]{homeX, homeY});
+    }
+
+    private void go(double[] to) {
+        if (to == null) return;
+        mode = Mode.ITEMS;
+        p[0] = to[0];
+        p[1] = to[1];
+        focus.rest(p);
     }
 
     private void key(int[] k, int pressed, int released) {

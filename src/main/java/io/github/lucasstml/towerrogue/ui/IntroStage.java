@@ -69,7 +69,7 @@ public final class IntroStage {
         public final Input input;
         private final java.awt.Component source = new java.awt.Canvas();
 
-        Shot(App app, Input input) {
+        public Shot(App app, Input input) {
             this.app = app;
             this.input = input;
         }

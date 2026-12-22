@@ -166,16 +166,19 @@ public final class Audio {
     private static void mixerLoop() {
         AudioFormat format = new AudioFormat(Synth.RATE, 16, 2, true, false);
         try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
-            line.open(format, Synth.RATE * 4 * 70 / 1000);
+            line.open(format, Synth.RATE * 4 * 100 / 1000);
             line.start();
             Map<Sfx, float[]> bank = new EnumMap<>(Sfx.class);
             Mixer mixer = new Mixer(bank);
             Thread loader = new Thread(() -> {
-                for (Sfx s : Sfx.values()) {
-                    float[] data = s.render();
-                    synchronized (bank) {
-                        bank.put(s, data);
-                    }
+                try {
+                    SoundFile.effects((s, data) -> {
+                        synchronized (bank) {
+                            bank.put(s, data);
+                        }
+                    });
+                } catch (java.io.IOException e) {
+                    System.err.println("No sound effects: " + e.getMessage());
                 }
             }, "audio-bank");
             loader.setDaemon(true);

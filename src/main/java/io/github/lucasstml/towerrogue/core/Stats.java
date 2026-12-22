@@ -1,6 +1,7 @@
 package io.github.lucasstml.towerrogue.core;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -10,7 +11,8 @@ import java.util.TreeMap;
  * value when merged; every other key is summed.
  */
 public final class Stats {
-    private final Map<String, Long> values = new TreeMap<>();
+    /** Counted into thousands of times a second; sorted only where the order shows. */
+    private final Map<String, Long> values = new HashMap<>();
 
     public void add(String key, long amount) {
         if (amount != 0) values.merge(key, amount, Long::sum);
@@ -18,7 +20,13 @@ public final class Stats {
 
     /** Records a high-water mark under {@code max.<key>}. */
     public void max(String key, long value) {
-        values.merge("max." + key, value, Math::max);
+        high("max." + key, value);
+    }
+
+    /** Like {@link #max} for a key that already starts with {@code max.}. */
+    public void high(String fullKey, long value) {
+        Long old = values.get(fullKey);
+        if (old == null || value > old) values.put(fullKey, value);
     }
 
     public void set(String key, long value) {
@@ -37,7 +45,7 @@ public final class Stats {
     }
 
     public Map<String, Long> view() {
-        return Collections.unmodifiableMap(values);
+        return Collections.unmodifiableMap(new TreeMap<>(values));
     }
 
     /** Entries under a prefix with the prefix removed, e.g. {@code withPrefix("damage.tower.")}. */

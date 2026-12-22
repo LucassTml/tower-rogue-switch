@@ -2,8 +2,12 @@
 // threads only to mark; dead slots are taken back afterwards, block by block, when a thread needs memory of that
 // size or by the collector's thread in the background.
 
-#ifndef GC_TRIGGER
-#define GC_TRIGGER (int64_t(96) << 20) // Bytes handed out between collections
+// Bytes handed out between collections. Each one is a visible hitch on the console, which has 3 GB to spare, so they
+// are rare there, and mostly happen when a new screen opens (tidy).
+#ifdef __SWITCH__
+static constexpr int64_t GC_TRIGGER = int64_t(640) << 20, GC_TIDY = int64_t(96) << 20;
+#else
+static const int64_t GC_TRIGGER = int64_t(getenv("GC_MB") ? atoi(getenv("GC_MB")) : 256) << 20, GC_TIDY = int64_t(96) << 20;
 #endif
 
 static constexpr size_t BLOCK = 1 << 16, UNIT = 16, SMALL = 512, KINDS = SMALL / UNIT + 1;
@@ -263,6 +267,7 @@ static void sweepAll() {
 /// Runs finalizers and gives back large objects while the game goes on.
 void collectionThreadFunc(jcontext ctx) {
     attachThread(ctx);
+    platformThreadStart("GC");
     try {
         jtype frame[1]{};
         static constexpr FrameInfo frameInfo{ "GC:collect", 1 };
@@ -294,6 +299,9 @@ void collectionThreadFunc(jcontext ctx) {
     ctx->dead = true;
     enterBlocked(ctx);
 }
+
+float lastPause; // Of the latest collection, in milliseconds
+int collections;
 
 /// Runs the garbage collector
 void runGC(jcontext ctx) {
@@ -390,6 +398,8 @@ void runGC(jcontext ctx) {
     handedOut = 0;
     releaseCriticalLock();
     __atomic_store_n(&suspendVM, false, __ATOMIC_SEQ_CST);
+    lastPause = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count();
+    collections++;
     if (getenv("GC_LOG")) {
         auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
         fprintf(stderr, "gc: stop %.2f ms, mark %.2f ms, heap %.1f MB, %zu large\n", ms(stopped - began), ms(std::chrono::steady_clock::now() - stopped),
@@ -400,6 +410,11 @@ void runGC(jcontext ctx) {
 
 void markDeepObject(jobject obj) {
     deepMarkedObjects.emplace_back(obj);
+}
+
+/// Collects early if there is enough to gain: for moments in which nobody notices.
+void tidyHeap(jcontext ctx) {
+    if (handedOut.load(std::memory_order_relaxed) > GC_TIDY) runGC(ctx);
 }
 
 int64_t getHeapUsage() {

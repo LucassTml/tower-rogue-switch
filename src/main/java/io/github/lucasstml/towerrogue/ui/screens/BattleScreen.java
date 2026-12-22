@@ -150,7 +150,7 @@ public final class BattleScreen implements Screen {
     @Override
     public void render(Graphics2D g, Ui ui, double frameDt) {
         if (chrome == null) chrome = paintChrome();
-        g.drawImage(chrome, 0, 0, null);
+        drawChrome(g);
         boolean card = !menuOpen && !ended && bosses.handleInput(ui);
         if (!menuOpen && !ended && !card) handleKeys(ui);
         if (focus.selected != null && !battle.towers().contains(focus.selected)) focus.selected = null;
@@ -214,6 +214,47 @@ public final class BattleScreen implements Screen {
         focus.aiming = null;
         focus.selected = null;
         aiming = -1;
+    }
+
+    // ---- shortcuts of the controller; they answer where on the screen the selection goes
+
+    /** Selects the next tower in reading order, or first the one nearest to (x, y); null without towers. */
+    public double[] nextTower(double x, double y) {
+        List<Tower> all = new ArrayList<>(battle.towers());
+        if (all.isEmpty()) return null;
+        all.sort(java.util.Comparator.comparingInt((Tower t) -> t.cy).thenComparingInt(t -> t.cx));
+        Tower next = focus.selected == null ? null : all.get((all.indexOf(focus.selected) + 1) % all.size());
+        if (next == null) {
+            double best = Double.MAX_VALUE;
+            for (Tower t : all) {
+                double d = Math.hypot(tileX(t.cx) - x, tileY(t.cy) - y);
+                if (d < best) {
+                    best = d;
+                    next = t;
+                }
+            }
+        }
+        cancel();
+        focus.selected = next;
+        return new double[]{tileX(next.cx), tileY(next.cy)};
+    }
+
+    private static double tileX(int tx) {
+        return BX + (tx + 0.5) * TILE;
+    }
+
+    private static double tileY(int ty) {
+        return BY + (ty + 0.5) * TILE;
+    }
+
+    /** The blueprint to start from in the tower shop, or null without any. */
+    public double[] shop() {
+        return buildPanel.spot();
+    }
+
+    /** Whether a tower is in hand, waiting for its place. */
+    public boolean building() {
+        return focus.placing != null;
     }
 
     private void setSpeed(int s) {
@@ -332,6 +373,17 @@ public final class BattleScreen implements Screen {
         Draw.panel(g, SX, SY, SW, 658);
         g.dispose();
         return img;
+    }
+
+    /** The board covers most of the picture, so that part of it need not be drawn first. */
+    private void drawChrome(Graphics2D g) {
+        if (effects.shakeX() != 0 || effects.shakeY() != 0) {
+            g.drawImage(chrome, 0, 0, null);
+            return;
+        }
+        int top = BY - Battlefield.HEAD, bottom = BY + BH, right = BX + BW;
+        int[][] parts = {{0, 0, 1280, top}, {0, top, BX, bottom}, {right, top, 1280, bottom}, {0, bottom, 1280, 720}};
+        for (int[] p : parts) g.drawImage(chrome, p[0], p[1], p[2], p[3], p[0], p[1], p[2], p[3], null);
     }
 
     private void drawTopBar(Graphics2D g, Ui ui) {
@@ -570,7 +622,7 @@ public final class BattleScreen implements Screen {
                 paused = false;
             }
         }
-        if (ui.hover(x, by, 204, 28)) ui.tooltip("Speed", List.of("P: pause · F/Tab: cycle speed.", "Speed never changes the outcome: the simulation always steps at 60 Hz."));
+        if (ui.hover(x, by, 204, 28)) ui.tooltip("Speed", List.of("L: pause · R: next speed.", "Speed never changes the outcome: the simulation always steps at 60 Hz."));
         boolean auto = app.settings.autoWaves;
         if (ui.button("Auto", x + 214, by, w - 214, 28, true, auto ? Ui.Style.PRIMARY : Ui.Style.GHOST, Theme.bold(13))) {
             app.settings.autoWaves = !auto;

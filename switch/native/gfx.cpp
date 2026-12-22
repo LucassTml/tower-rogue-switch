@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "pool.h"
 
 namespace {
 
@@ -49,7 +50,7 @@ struct Clip {
 inline u32 div255(u32 v) { return (v + 128 + ((v + 128) >> 8)) >> 8; }
 
 /// s over d with weight a (0 to 255); only the colour, two channels at a time.
-inline u32 mix(u32 d, u32 s, u32 a) {
+__attribute__((always_inline)) inline u32 mix(u32 d, u32 s, u32 a) {
     u32 b = 255 - a;
     u32 rb = (s & 0xFF00FF) * a + (d & 0xFF00FF) * b + 0x800080, g = (s >> 8 & 0xFF) * a + (d >> 8 & 0xFF) * b + 0x80;
     rb = (rb + (rb >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF;
@@ -84,7 +85,14 @@ void fill(u32 *d, int n, u32 c, bool opaque, int rule, const u8 *mask) {
 }
 
 /// Colours s with their own alpha, times alpha, times the coverage if there is one.
-void blendRow(u32 *d, const u32 *s, int n, bool opaque, int rule, u32 alpha, const u8 *mask, const u8 *cover) {
+void blendRow(u32 *__restrict d, const u32 *__restrict s, int n, bool opaque, int rule, u32 alpha, const u8 *mask, const u8 *__restrict cover) {
+    if (opaque && !mask) {
+        // Without branches the compiler does several pixels at once; weights 0 and 255 come out exact
+        if (cover) for (int i = 0; i < n; i++) d[i] = 0xFF000000 | mix(d[i], s[i], div255(div255((s[i] >> 24) * alpha) * cover[i]));
+        else if (alpha != 255) for (int i = 0; i < n; i++) d[i] = 0xFF000000 | mix(d[i], s[i], div255((s[i] >> 24) * alpha));
+        else for (int i = 0; i < n; i++) d[i] = 0xFF000000 | mix(d[i], s[i], s[i] >> 24);
+        return;
+    }
     for (int i = 0; i < n; i++) {
         if (mask && !mask[i]) continue;
         u32 a = s[i] >> 24;
@@ -456,6 +464,11 @@ struct Picture {
         u32 q[4] = { get(xa, ya), get(xb, ya), get(xa, yb), get(xb, yb) };
         if (q[0] == q[1] && q[0] == q[2] && q[0] == q[3]) return q[0];
         u32 w[4] = { (u32) ((256 - fx) * (256 - fy)), (u32) (fx * (256 - fy)), (u32) ((256 - fx) * fy), (u32) (fx * fy) };
+        if ((q[0] & q[1] & q[2] & q[3]) >= 0xFF000000) {
+            u32 r = 32768, g = 32768, b = 32768; // All opaque: the same without dividing
+            for (int i = 0; i < 4; i++) r += w[i] * (q[i] >> 16 & 255), g += w[i] * (q[i] >> 8 & 255), b += w[i] * (q[i] & 255);
+            return 0xFF000000 | r >> 16 << 16 | g >> 16 << 8 | b >> 16;
+        }
         uint64_t a = 0, r = 0, g = 0, b = 0;
         for (int i = 0; i < 4; i++) {
             uint64_t k = (uint64_t) w[i] * (q[i] >> 24);
@@ -463,6 +476,50 @@ struct Picture {
         }
         if (a == 0) return 0;
         return (u32) ((a + 32768) >> 16) << 24 | (u32) ((r + a / 2) / a) << 16 | (u32) ((g + a / 2) / a) << 8 | (u32) ((b + a / 2) / a);
+    }
+};
+
+/// Smooth enlarging of a picture without transparency: Picture::between for a whole row at once, with the same result.
+struct Enlarger {
+    const Picture &s;
+    int n;
+    std::vector<int> xa, xb;
+    std::vector<u32> fx;
+    struct Row { int y = -1; std::vector<u32> rb, g; } rows[2]; // Source rows, already blended sideways
+
+    Enlarger(const Picture &s, const Matrix &m, int x0, int n) : s(s), n(n), xa(n), xb(n), fx(n) {
+        for (int i = 0; i < n; i++) {
+            double u = (x0 + i + 0.5 - m.e) / m.a - 0.5;
+            int x = (int) std::floor(u);
+            fx[i] = (u32) ((u - x) * 256);
+            xa[i] = std::clamp(x, s.x0, s.x1 - 1), xb[i] = std::clamp(x + 1, s.x0, s.x1 - 1);
+        }
+        for (auto &r : rows) r.rb.resize(n), r.g.resize(n);
+    }
+
+    const Row &row(int y, int other) {
+        for (auto &r : rows) if (r.y == y) return r;
+        auto &r = rows[0].y == other ? rows[1] : rows[0];
+        r.y = y;
+        auto p = s.p + (ptrdiff_t) y * s.stride;
+        for (int i = 0; i < n; i++) {
+            u32 a = p[xa[i]], b = p[xb[i]], f = fx[i];
+            r.rb[i] = (a & 0xFF00FF) * (256 - f) + (b & 0xFF00FF) * f;
+            r.g[i] = (a >> 8 & 255) * (256 - f) + (b >> 8 & 255) * f;
+        }
+        return r;
+    }
+
+    void line(double v, u32 *__restrict out) {
+        int y = (int) std::floor(v);
+        u32 f = (u32) ((v - y) * 256), e = 256 - f;
+        int ya = std::clamp(y, s.y0, s.y1 - 1), yb = std::clamp(y + 1, s.y0, s.y1 - 1);
+        auto &a = row(ya, yb), &b = row(yb, ya);
+        const u32 *__restrict p = a.rb.data(), *__restrict q = b.rb.data(), *__restrict g = a.g.data(), *__restrict h = b.g.data();
+        for (int i = 0; i < n; i++) {
+            u32 red = ((p[i] >> 16) * e + (q[i] >> 16) * f + 32768) & 0xFF0000, green = (g[i] * e + h[i] * f + 32768) >> 16, blue = ((p[i] & 0xFFFF) * e + (q[i] & 0xFFFF) * f + 32768) >> 16;
+            out[i] = 0xFF000000 | red | green << 8 | blue;
+        }
     }
 };
 
@@ -480,6 +537,16 @@ void image(const Target &t, const Clip &c, const Picture &s, const Matrix &m, bo
         bool whole = m.a == 1 && m.d == 1 && (!bilinear || (m.e == std::rint(m.e) && m.f == std::rint(m.f)));
         if (whole) {
             int ox = (int) std::floor(x0 + 0.5 - m.e), oy = (int) std::floor(y0 + 0.5 - m.f);
+            if (s.opaque && alpha == 255 && !c.mask && (t.opaque || rule != ATOP) && (long) n * (y1 - y0) > 100000) {
+                inParallel(6, [&](int k) {
+                    for (int y = y0 + (y1 - y0) * k / 6, end = y0 + (y1 - y0) * (k + 1) / 6; y < end; y++) {
+                        const u32 *from = s.p + (ptrdiff_t) (oy + y - y0) * s.stride + ox;
+                        u32 *d = t.row(y) + x0;
+                        for (int i = 0; i < n; i++) d[i] = from[i] | 0xFF000000;
+                    }
+                });
+                return;
+            }
             for (int y = y0; y < y1; y++) {
                 const u32 *from = s.p + (ptrdiff_t) (oy + y - y0) * s.stride + ox;
                 u32 *d = t.row(y) + x0;
@@ -513,6 +580,19 @@ void image(const Target &t, const Clip &c, const Picture &s, const Matrix &m, bo
                 if (solid) memcpy(t.row(y) + x0, line.data(), (size_t) n * 4);
                 else blendRow(t.row(y) + x0, line.data(), n, t.opaque, rule, alpha, c.row(x0, y), nullptr);
             }
+            return;
+        }
+        if (s.opaque && n > 32) {
+            bool direct = alpha == 255 && !c.mask && (t.opaque || rule != ATOP);
+            int bands = (long) n * (y1 - y0) > 60000 ? 8 : 1;
+            inParallel(bands, [&](int k) {
+                Enlarger e(s, m, x0, n);
+                std::vector<u32> own(direct ? 0 : n);
+                for (int y = y0 + (y1 - y0) * k / bands, end = y0 + (y1 - y0) * (k + 1) / bands; y < end; y++) {
+                    e.line((y + 0.5 - m.f) / m.d - 0.5, direct ? t.row(y) + x0 : own.data());
+                    if (!direct) blendRow(t.row(y) + x0, own.data(), n, t.opaque, rule, alpha, c.row(x0, y), nullptr);
+                }
+            });
             return;
         }
         for (int y = y0; y < y1; y++) {

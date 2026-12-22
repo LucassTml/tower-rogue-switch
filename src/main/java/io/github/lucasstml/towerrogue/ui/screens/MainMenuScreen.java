@@ -84,8 +84,7 @@ public final class MainMenuScreen implements Screen {
         if (entry(g, ui, 1, y + 50, "Match history", "scroll")) app.toHistory();
         if (entry(g, ui, 0, y + 100, "Settings", "gear")) app.openSettings();
         if (entry(g, ui, 1, y + 100, "How to play [-]", "question")) app.toggleHelp();
-        if (app.settings.dev && entry(g, ui, 0, y + 150, "Dev: custom profile", "gear")) app.toDevProfile();
-        if (entry(g, ui, app.settings.dev ? 1 : 0, y + 150, "Quit", "door", !app.settings.dev)) app.quit();
+        if (app.settings.dev && entry(g, ui, 0, y + 150, "Dev: custom profile", "gear", true)) app.toDevProfile();
 
         Profile p = app.profile;
         Icons.essence(g, 34, 30, 22);

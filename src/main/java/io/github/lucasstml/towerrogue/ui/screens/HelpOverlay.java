@@ -29,8 +29,8 @@ public final class HelpOverlay {
     };
     private static final String[][] KEYS = {
             {"Left stick", "Select items"}, {"Right stick", "Move the pointer"}, {"A / B", "Confirm / cancel"}, {"X", "Start the next wave"},
-            {"Arrows", "Powers"}, {"Y", "Upgrade the tower"}, {"L / R", "Pause / speed"}, {"ZL", "Hold: keep building, scroll"},
-            {"+ / -", "Menu / this help"},
+            {"Arrows", "Powers"}, {"Y", "Upgrade the tower"}, {"L / R", "Pause / speed"}, {"ZL", "Next tower. Hold: keep building"},
+            {"Right stick click", "Tower shop and back"}, {"+ / -", "Menu / this help"},
     };
 
     public void toggle() {

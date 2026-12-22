@@ -89,6 +89,8 @@ ClinitGuard::~ClinitGuard() {
     clinitLock.unlock();
 }
 
+void platformThreadStart(const char *name);
+
 extern "C" {
 
 bool suspendVM;
@@ -399,6 +401,8 @@ jstring stringFromNativeEternal(jcontext ctx, const char *string) {
 jstring createStringLiteral(jcontext ctx, StringLiteral literal) {
     static std::map<const char *, jstring> pool;
     static std::mutex lock;
+    auto &known = ctx->literals[((uintptr_t) literal.string >> 2 ^ (uintptr_t) literal.string >> 11) & 1023];
+    if (known.text == literal.string) return known.value;
     jstring value{};
     std::lock_guard guard{ lock };
     auto it = pool.find(literal.string);
@@ -410,6 +414,7 @@ jstring createStringLiteral(jcontext ctx, StringLiteral literal) {
         makeEternal((jobject)value->F_value);
         pool[literal.string] = value;
     }
+    known = { literal.string, value };
     return value;
 }
 
