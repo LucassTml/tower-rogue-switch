@@ -73,7 +73,7 @@ public final class GameApp {
         }
         app.shutdown();
         Audio.stop();
-        app.updater.finish();
+        if (app.quitRequested()) installUpdate(app, screen);
         Console.close();
         System.exit(0);
     }
@@ -96,7 +96,33 @@ public final class GameApp {
         Console.releaseFiles();
     }
 
-    public static void relaunch(String path) {
-        Console.relaunch(path);
+    /**
+     * The end of an update: installs it and then waits for the player to close the game. Starting the new version from
+     * here left the console with a black screen, and it crashed when the game was opened again.
+     */
+    private static void installUpdate(App app, BufferedImage screen) {
+        // Everything is drawn before the files go away
+        BufferedImage done = message("Update installed", "Press HOME, close the game with X and open it again.");
+        BufferedImage failed = message("The update was not installed", "Nothing was changed. Close the game with X and open it again.");
+        Graphics2D g = screen.createGraphics();
+        message(g, "Installing the update...", "Do not close the game.");
+        Console.show(screen.data, WIDTH, HEIGHT);
+        BufferedImage result = app.updater.install() ? done : failed;
+        float[] state = new float[Console.STATE];
+        while (Console.poll(state) >= 0) Console.show(result.data, WIDTH, HEIGHT);
+    }
+
+    private static BufferedImage message(String title, String line) {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        message(image.createGraphics(), title, line);
+        return image;
+    }
+
+    private static void message(Graphics2D g, String title, String line) {
+        applyHints(g);
+        g.setColor(new Color(0x10131C));
+        g.fillRect(0, 0, WIDTH, HEIGHT);
+        Draw.shadowText(g, title, 640, 330, Theme.title(36), Theme.GOLD);
+        Draw.textCentered(g, line, 640, 390, Theme.bold(20), Theme.TEXT);
     }
 }

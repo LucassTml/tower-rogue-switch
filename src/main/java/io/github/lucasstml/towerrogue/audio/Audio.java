@@ -49,6 +49,7 @@ public final class Audio {
     private static final Random RANDOM = new Random();
 
     private static volatile boolean running;
+    private static volatile Thread mixer;
     private static volatile Song wanted;
     private static volatile double musicVolume = 0.6, sfxVolume = 0.8, intensity = 1;
     private static volatile boolean muted;
@@ -64,10 +65,17 @@ public final class Audio {
         t.setDaemon(true);
         t.setPriority(Thread.MAX_PRIORITY);
         t.start();
+        mixer = t;
     }
 
+    /** Ends the sound and waits for its thread, which may be reading a file. */
     public static void stop() {
         running = false;
+        try {
+            if (mixer != null) mixer.join(3000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public static void volumes(double music, double sfx) {

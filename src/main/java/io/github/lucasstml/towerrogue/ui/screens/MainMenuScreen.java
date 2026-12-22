@@ -147,11 +147,11 @@ public final class MainMenuScreen implements Screen {
                 if (u.progress() >= 0) line = line + "  ·  " + (int) (u.progress() * 100) + "%";
             }
             case READY -> {
-                if (ui.button("Restart to finish the update", x, y, w, 40, true, Ui.Style.PRIMARY)) {
+                if (ui.button("Install the update", x, y, w, 40, true, Ui.Style.PRIMARY)) {
                     app.saveProfile();
-                    if (app.updater.restart()) app.quit();
+                    if (app.updater.prepare()) app.quit();
                 }
-                if (line == null) line = "Or play on: it is installed when you close the game.";
+                if (line == null) line = "Then close the game and open it again.";
             }
             case IDLE, CURRENT -> {
                 if (line != null) Draw.textRight(g, line, 1268, 688, Theme.font(13), Theme.TEXT_FAINT);

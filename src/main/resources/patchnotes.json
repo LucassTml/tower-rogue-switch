@@ -1,5 +1,24 @@
 [
  {
+  "version": "3.2.9",
+  "date": "2026-12-22",
+  "title": {
+   "en": "Safe updates",
+   "pt": "Atualizações seguras"
+  },
+  "sections": [
+   {
+    "kind": "fix",
+    "en": [
+     "Updates no longer restart the game by themselves, which could end in a black screen and crash the console. The game installs the update and asks you to close it and open it again."
+    ],
+    "pt": [
+     "As atualizações não reiniciam mais o jogo sozinhas, o que podia dar em tela preta e travar o console. O jogo instala a atualização e pede para você fechar e abrir de novo."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.8",
   "date": "2026-12-22",
   "title": {

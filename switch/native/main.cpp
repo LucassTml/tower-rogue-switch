@@ -127,9 +127,9 @@ int main(int argc, char **argv) {
     note("game over, code %d", exitCode);
     fflush(nullptr);
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
-    endHelpers();
-    // The loader unloads the program next, which no thread may still be running in
-    if (!joinThreads()) svcExitProcess();
+    // Not back to the loader: it would start another program on top of what this one leaves behind (network, threads),
+    // and that ended in a black screen and a crash of the console. This way the system cleans up everything.
+    svcExitProcess();
 #else
     runVM(SM_io_github_lucasstml_towerrogue_Main_main_Array1_java_lang_String);
     endHelpers();

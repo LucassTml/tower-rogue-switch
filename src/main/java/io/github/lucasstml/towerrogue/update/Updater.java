@@ -41,7 +41,7 @@ public final class Updater {
     private volatile Status status;
     private volatile Found found;
     private volatile boolean ready;
-    private boolean savesCopied, relaunch;
+    private boolean savesCopied;
 
     /** @param saves the save folder; backups go there */
     public Updater(Path saves) {
@@ -193,17 +193,20 @@ public final class Updater {
         return null;
     }
 
-    /** Asks for a restart into the new version; call with everything saved, then close the game. */
-    public boolean restart() {
+    /** Whether everything is there to {@link #install} the update; call with everything saved. */
+    public boolean prepare() {
         if (!ready) return false;
-        relaunch = copySaves();
-        if (!relaunch) status = plain(State.READY, "The saves could not be backed up, so nothing was installed.");
-        return relaunch;
+        if (copySaves()) return true;
+        status = plain(State.READY, "The saves could not be backed up, so nothing was installed.");
+        return false;
     }
 
-    /** The last thing the game does: puts a downloaded update in place. The old program stays until the new one has started. */
-    public void finish() {
-        if (!ready || !copySaves()) return;
+    /**
+     * Puts the downloaded program in place of the running one. The game cannot read its own files after this, so it only
+     * asks the player to close it. The old program stays until the new one has started.
+     */
+    public boolean install() {
+        if (!ready || !copySaves()) return false;
         GameApp.releaseFiles();
         try {
             Files.move(program, old, StandardCopyOption.REPLACE_EXISTING);
@@ -215,9 +218,9 @@ public final class Updater {
             }
         } catch (IOException e) {
             System.err.println("Could not install the update: " + e.getMessage());
-            return;
+            return false;
         }
-        if (relaunch) GameApp.relaunch(program.toString());
+        return true;
     }
 
     private boolean copySaves() {

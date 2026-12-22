@@ -299,15 +299,6 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_releaseFiles(jcontext ctx) {
 #endif
 }
 
-void SM_io_github_lucasstml_towerrogue_ui_Console_relaunch_java_lang_String(jcontext ctx, jobject path) {
-    auto p = stringToNative(ctx, (jstring) NULL_CHECK(path));
-#ifdef __SWITCH__
-    if (envHasNextLoad()) envSetNextLoad(p, p);
-#else
-    fprintf(stderr, "relaunch %s\n", p);
-#endif
-}
-
 // ---- sound
 
 jbool SM_javax_sound_sampled_SourceDataLine_open_int_int_R_boolean(jcontext ctx, jint rate, jint channels) {

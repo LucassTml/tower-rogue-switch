@@ -35,7 +35,4 @@ final class Console {
 
     /** Frees the app file so that an update can take its place. */
     static native void releaseFiles();
-
-    /** Starts this app again after it ends. */
-    static native void relaunch(String path);
 }
