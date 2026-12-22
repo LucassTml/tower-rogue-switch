@@ -273,7 +273,7 @@ final class BlackjackTable {
         }
         String rules = (hand.stake > 0 ? "Bet " + hand.atRisk() + " gold   ·   " : "") + "Dealer stands on 17   ·   Blackjack pays 3:2   ·   Push returns the bet   ·   No splits";
         Draw.textCentered(g, rules, x + W / 2.0 + 3, ty + 22, Theme.font(13), Theme.TEXT_FAINT);
-        if (busy() || announced) Draw.textRight(g, "Click or press Space to skip", x + W + 4, ty + 40, Theme.font(12), Theme.TEXT_FAINT);
+        if (busy() || announced) Draw.textRight(g, "Press A to skip", x + W + 4, ty + 40, Theme.font(12), Theme.TEXT_FAINT);
     }
 
     private static String pct(double p) {

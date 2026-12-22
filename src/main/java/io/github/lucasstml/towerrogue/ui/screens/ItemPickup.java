@@ -291,7 +291,7 @@ public final class ItemPickup {
                     Draw.textCentered(g, done > 0 ? b : a, 640, ly - 5, Theme.font(15), Theme.TEXT_DIM);
                 }
             }
-            String hint = queue.isEmpty() ? "Click or press Space to skip" : queue.size() + " more";
+            String hint = queue.isEmpty() ? "Press A to skip" : queue.size() + " more";
             Draw.textRight(g, hint, x + w - 12, y + h - 9, Theme.font(12), Theme.TEXT_FAINT);
             g.setComposite(c);
         }
@@ -348,7 +348,7 @@ public final class ItemPickup {
         Draw.textCentered(g, label, 640, y + 18, Theme.bold(14), rc);
         Draw.shadowText(g, name, 640, y + 46, Theme.title(28), Theme.TEXT);
         for (int i = 0; i < lines.size(); i++) Draw.textCentered(g, lines.get(i), 640, y + 78 + i * 22, Theme.font(16), Theme.TEXT_DIM);
-        String hint = queue.isEmpty() ? "Click or press Space to skip" : queue.size() + " more";
+        String hint = queue.isEmpty() ? "Press A to skip" : queue.size() + " more";
         Draw.textRight(g, hint, x + w - 12, y + h - 9, Theme.font(12), Theme.TEXT_FAINT);
         g.setComposite(c);
     }

@@ -197,6 +197,7 @@ public final class RunMapScreen implements Screen {
             if (n.type == NodeType.BOSS) boss(g, nx(n), ny(n), reachable.contains(n));
             else medal(g, n, s, reachable.contains(n));
             if (ui.hover(nx(n) - r, ny(n) - r, r * 2, r * 2)) hovered = n;
+            if (back == null && reachable.contains(n)) ui.focus.main(nx(n) - r, ny(n) - r, r * 2, r * 2);
         }
         hero(g, map, s);
         label(g, map.title());

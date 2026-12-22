@@ -59,14 +59,14 @@ public final class SettingsOverlay {
             Audio.volumes(s.music, s.sounds);
             Audio.play(Sfx.COIN);
         }
-        s.muteInBackground = toggle(g, ui, y += ROW, "Mute in background", "Silence when the window loses focus", s.muteInBackground);
+        s.muteInBackground = toggle(g, ui, y += ROW, "Mute in background", "Silence while the HOME menu is open", s.muteInBackground);
         s.damageNumbers = toggle(g, ui, y += ROW, "Damage numbers", "Floating numbers on hits", s.damageNumbers);
         s.shake = slider(g, ui, y += ROW, "Screen shake", "Camera kick on big hits", s.shake);
         s.particles = slider(g, ui, y += ROW, "Particles", "Lower this if battles stutter", s.particles);
         s.defaultSpeed = speed(g, ui, y += ROW, s.defaultSpeed, app.fastSpeed(), app.content.balance().fastSpeedWins);
         s.autoWaves = toggle(g, ui, y += ROW, "Auto-start waves", "Call the next wave by itself", s.autoWaves);
-        s.pauseOnFocusLoss = toggle(g, ui, y += ROW, "Pause in background", "Pause when the window loses focus", s.pauseOnFocusLoss);
-        s.fullscreen = toggle(g, ui, y += ROW, "Start in fullscreen", "F11 switches at any time", s.fullscreen);
+        s.pauseOnFocusLoss = toggle(g, ui, y += ROW, "Pause in background", "Pause while the HOME menu is open", s.pauseOnFocusLoss);
+        s.fullscreen = toggle(g, ui, y += ROW, "Start in fullscreen", "The Switch always shows the whole screen", s.fullscreen);
         s.intro = intro(g, ui, y += ROW, app, s.intro);
         s.checkUpdates = updates(g, ui, y += ROW, app.updater, s.checkUpdates);
         importSave(g, ui, y += ROW, app);
@@ -87,7 +87,7 @@ public final class SettingsOverlay {
         Draw.text(g, hint, X + 42, y + 30, Theme.font(12), Theme.TEXT_FAINT);
     }
 
-    private String importNote = "Bring progress from an old version or another computer";
+    private String importNote = "Bring progress from your computer over the SD card";
     private boolean importOk;
 
     /** Picks a folder (old game folder, a copied .towerrogue or a backup) and imports the save found in it. */
@@ -96,7 +96,7 @@ public final class SettingsOverlay {
         Draw.text(g, "Import save into profile " + app.saves.slot(), X + 42, y + 16, Theme.bold(16), Theme.TEXT);
         Draw.text(g, Draw.ellipsize(g, importNote, Theme.font(12), W - 230), X + 42, y + 30, Theme.font(12), importOk ? Theme.GOOD : Theme.TEXT_FAINT);
         if (ui.hover(X + 26, y, W - 200, ROW - 5)) ui.tooltip("Import save", List.of(importNote));
-        if (!ui.button("Choose folder", X + W - 174, y + 3, 130, 30, true, Ui.Style.GHOST)) return;
+        if (!ui.button("Import", X + W - 174, y + 3, 130, 30, true, Ui.Style.GHOST)) return;
         java.nio.file.Path chosen = chooseFolder();
         if (chosen == null) return;
         var r = io.github.lucasstml.towerrogue.save.SaveImport.run(app.content, chosen, app.saves.slotDirectory(), app.saves.directory());
@@ -105,27 +105,23 @@ public final class SettingsOverlay {
         if (r.ok()) app.replaceProfile(app.saves.loadProfile());
     }
 
-    private static java.nio.file.Path chooseFolder() {
-        java.nio.file.Path[] out = {null};
-        Runnable ask = () -> {
-            javax.swing.JFileChooser c = new javax.swing.JFileChooser(System.getProperty("user.home"));
-            c.setDialogTitle(Lang.t("Choose the old game folder or its save folder"));
-            c.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
-            c.setFileHidingEnabled(false);
-            if (c.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) out[0] = c.getSelectedFile().toPath();
-        };
+    /** There is no folder dialog on the console: saves to import go into one fixed folder on the SD card. */
+    private java.nio.file.Path chooseFolder() {
+        java.nio.file.Path in = java.nio.file.Path.of(System.getProperty("user.home"), "import");
+        if (java.nio.file.Files.isDirectory(in)) return in;
+        importOk = false;
         try {
-            if (javax.swing.SwingUtilities.isEventDispatchThread()) ask.run();
-            else javax.swing.SwingUtilities.invokeAndWait(ask);
-        } catch (Exception e) {
-            return null;
+            java.nio.file.Files.createDirectories(in);
+            importNote = "Copy your .towerrogue folder into switch/TwiceCursed/import on the SD card, then try again";
+        } catch (java.io.IOException e) {
+            importNote = "The import folder could not be created";
         }
-        return out[0];
+        return null;
     }
 
     /** "Play intro at start" on or off, and a button to watch it now (closes the dialog). */
     private boolean intro(Graphics2D g, Ui ui, double y, App app, boolean on) {
-        boolean next = toggle(g, ui, y, "Play intro at start", "Space skips it at any time", on);
+        boolean next = toggle(g, ui, y, "Play intro at start", "A skips it at any time", on);
         boolean fromMenu = app.screenShown() instanceof MainMenuScreen; // never in the middle of a run
         if (ui.button("Watch", X + W - 254, y + 4, 100, 32, fromMenu, Ui.Style.GHOST)) {
             open = false;
@@ -184,7 +180,7 @@ public final class SettingsOverlay {
     private void developer(Graphics2D g, Ui ui, double y, App app) {
         Settings s = app.settings;
         if (s.dev) {
-            label(g, y, "Developer", "Unlocked: F1 or the DEV tab opens the dev panel");
+            label(g, y, "Developer", "Unlocked: the DEV tab opens the dev panel");
             if (ui.button("Lock", X + W - 144, y + 4, 100, 32, true, Ui.Style.GHOST)) {
                 s.dev = false;
                 app.settingsChanged();
@@ -197,6 +193,7 @@ public final class SettingsOverlay {
         if (ui.clicked(fx, fy, fw, fh)) passwordFocus = true;
         else if (ui.in.clicked() && !ui.hover(X + W - 150, fy, 106, fh)) passwordFocus = false;
         if (passwordFocus) {
+            ui.field("", "Password", 40);
             for (char c : typed.toCharArray()) {
                 if (c == '\b') {
                     if (!password.isEmpty()) password.setLength(password.length() - 1);

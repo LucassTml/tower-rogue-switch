@@ -229,7 +229,7 @@ final class BossMoments {
             g.setColor(new Color(255, 250, 235, (int) (230 * (1 - (t - SLAM) / 0.14))));
             g.fillRect(0, 0, 1280, 720);
         }
-        if (t > 1) Draw.textCentered(g, "Click or Space to fight", 640, 694, Theme.font(13), Theme.alpha(Theme.TEXT_FAINT, out));
+        if (t > 1) Draw.textCentered(g, "Press A to fight", 640, 694, Theme.font(13), Theme.alpha(Theme.TEXT_FAINT, out));
     }
 
     /** One half of the card with a stepped diagonal edge. */

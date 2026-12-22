@@ -10,7 +10,6 @@ import io.github.lucasstml.towerrogue.tools.Headless;
 import io.github.lucasstml.towerrogue.tools.RunSimulator;
 import io.github.lucasstml.towerrogue.ui.GameApp;
 import io.github.lucasstml.towerrogue.ui.Screenshots;
-import io.github.lucasstml.towerrogue.update.Updater;
 import io.github.lucasstml.towerrogue.update.Version;
 
 /**
@@ -20,7 +19,6 @@ import io.github.lucasstml.towerrogue.update.Version;
  *   java -jar TwiceCursed.jar --verify-determinism     # headless replay check
  *   java -jar TwiceCursed.jar --balance-report 20      # headless bot balance stats
  *   java -jar TwiceCursed.jar --version                # version number
- *   java -jar TwiceCursed.jar --update                 # look for a new version and install it
  * </pre>
  */
 public final class Main {
@@ -37,9 +35,6 @@ public final class Main {
             System.out.println(Version.current());
             return;
         }
-        // The updater runs a new version with this before installing it: it loads, and it is what was promised.
-        if (args.length > 1 && args[0].equals("--check-version")) System.exit(Version.current().equals(Version.parse(args[1])) ? 0 : 3);
-        if (args.length > 0 && args[0].equals("--update")) System.exit(new Updater(new SaveManager(content).directory()).commandLine());
         if (args.length > 0 && args[0].equals("--verify-determinism")) {
             System.exit(Headless.verifyDeterminism(content, args.length > 1 ? args[1] : null));
         }

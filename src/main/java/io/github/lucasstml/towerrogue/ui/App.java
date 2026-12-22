@@ -57,7 +57,7 @@ public final class App {
     public boolean textInputActive;
 
     private final ScreenManager screens = new ScreenManager();
-    private final Ui ui;
+    final Ui ui;
     private final HelpOverlay help = new HelpOverlay();
     private final SettingsOverlay settingsOverlay = new SettingsOverlay();
     private final DevPanel devPanel = new DevPanel();
@@ -265,6 +265,15 @@ public final class App {
 
     // ================================================================== intro (ui/screens/IntroScreen)
 
+    boolean introShown() {
+        return screens.target() instanceof io.github.lucasstml.towerrogue.ui.screens.IntroScreen;
+    }
+
+    /** On the battlefield the arrow buttons cast powers; everywhere else they select. */
+    boolean inBattle() {
+        return screens.target() instanceof BattleScreen b && b.playing() && !settingsOverlay.isOpen() && !help.isOpen() && !devPanel.isOpen();
+    }
+
     /** Plays the intro now; it ends on the main menu (Space, Esc, Enter or a click skip it). */
     public void playIntro() {
         screens.replace(new io.github.lucasstml.towerrogue.ui.screens.IntroScreen(this, false));
@@ -367,7 +376,7 @@ public final class App {
             return;
         }
         if (!gameMenu) {
-            if (ui.button("Menu  [Esc]", 1166, 686, 104, 26, true, Ui.Style.GHOST, Theme.bold(12)) || escape) gameMenu = true;
+            if (ui.button("Menu  [+]", 1166, 686, 104, 26, true, Ui.Style.GHOST, Theme.bold(12)) || escape) gameMenu = true;
             return;
         }
         if (menuViews == null) menuViews = new io.github.lucasstml.towerrogue.ui.screens.RunMenu(this); // area C: run map and Collection

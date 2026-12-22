@@ -170,7 +170,7 @@ public final class Screenshots {
 
     /** Plays mouse and keyboard steps through the real input path. */
     private static void runScript(App app, Input input, String script) {
-        java.awt.Component source = new javax.swing.JPanel();
+        java.awt.Component source = new java.awt.Canvas();
         for (String step : script.split(";")) {
             String[] w = step.trim().split("\\s+");
             switch (w[0]) {

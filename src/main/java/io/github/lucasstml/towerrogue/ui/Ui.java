@@ -20,6 +20,12 @@ public final class Ui {
     public enum Style { NORMAL, PRIMARY, DANGER, GHOST }
 
     public final Input in;
+    /** What the left stick can select. */
+    public final Focus focus = new Focus();
+    /** The text field on screen, for the console's keyboard. */
+    String fieldText = "", fieldHint = "";
+    int fieldMax = 40;
+    boolean askKeyboard;
     private Graphics2D g;
     private double time;
     private String tipTitle;
@@ -58,7 +64,9 @@ public final class Ui {
     }
 
     public boolean hover(double x, double y, double w, double h) {
-        return !blocked && in.mx >= x && in.mx < x + w && in.my >= y && in.my < y + h;
+        if (blocked || in.mx == -1000) return false;
+        focus.seen(x, y, w, h);
+        return in.mx >= x && in.mx < x + w && in.my >= y && in.my < y + h;
     }
 
     public boolean clicked(double x, double y, double w, double h) {
@@ -80,6 +88,7 @@ public final class Ui {
 
     public boolean button(String label, double x, double y, double w, double h, boolean enabled, Style style, Font font) {
         boolean hot = enabled && hover(x, y, w, h), down = hot && in.leftDown;
+        if (enabled && !blocked && style == Style.PRIMARY) focus.main(x, y, w, h);
         int base = switch (style) {
             case PRIMARY -> 0xFF8E5A1C;
             case DANGER -> 0xFF7E2730;
@@ -119,6 +128,8 @@ public final class Ui {
 
     /** Single-line text field bound to a StringBuilder. */
     public void textField(StringBuilder value, double x, double y, double w, double h, String placeholder, int maxLen) {
+        field(value.toString(), placeholder, maxLen);
+        if (hover(x, y, w, h) && in.clicked()) askKeyboard = true;
         for (char c : in.typed().toCharArray()) {
             if (c == '\b') {
                 if (!value.isEmpty()) value.setLength(value.length() - 1);
@@ -134,6 +145,13 @@ public final class Ui {
             double tx = x + 12 + (empty ? 0 : Draw.width(g, shown, Theme.font(16))) + 2;
             if ((int) (time * 2) % 2 == 0) Draw.line(g, tx, y + 9, tx, y + h - 9, Theme.GOLD, 2);
         }
+    }
+
+    /** Describes the text field that has the keyboard. */
+    public void field(String text, String hint, int max) {
+        fieldText = text;
+        fieldHint = hint;
+        fieldMax = max;
     }
 
     public void tooltip(String title, Color titleColor, List<String> lines) {

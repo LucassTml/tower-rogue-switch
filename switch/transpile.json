@@ -1,0 +1,7 @@
+{
+  "mainClass": "io.github.lucasstml.towerrogue.Main",
+  "useLineNumbers": true,
+  "useValueChecks": true,
+  "platformOverride": true,
+  "generateProjectFiles": false
+}

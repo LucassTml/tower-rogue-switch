@@ -189,7 +189,7 @@ final class GambleShow {
             Draw.text(g, percent, left + 42, y + 16, Theme.bold(17), out ? Theme.TEXT_FAINT : s.good() ? Theme.GOOD : Theme.BAD);
             Draw.text(g, label, left + 42, y + 34, Theme.font(small), out ? Theme.TEXT_FAINT : Theme.TEXT_DIM);
         }
-        Draw.textRight(g, "Click or press Space to skip", x + W + 4, y + 54, Theme.font(12), Theme.TEXT_FAINT);
+        Draw.textRight(g, "Press A to skip", x + W + 4, y + 54, Theme.font(12), Theme.TEXT_FAINT);
     }
 
     /** Many stakes (a slot machine): two rows of small icon, chance and name. */
@@ -210,7 +210,7 @@ final class GambleShow {
             Draw.text(g, percent, left + 22, top + 14, Theme.bold(14), out ? Theme.TEXT_FAINT : s.good() ? Theme.GOOD : Theme.BAD);
             Draw.text(g, Draw.ellipsize(g, looks.get(i).label(), Theme.font(12), room - 80), left + 70, top + 14, Theme.font(12), out ? Theme.TEXT_FAINT : Theme.TEXT_DIM);
         }
-        Draw.textRight(g, "Click or press Space to skip", x + W + 4, y + 62, Theme.font(12), Theme.TEXT_FAINT);
+        Draw.textRight(g, "Press A to skip", x + W + 4, y + 62, Theme.font(12), Theme.TEXT_FAINT);
     }
 
     private void ribbon(double after) {

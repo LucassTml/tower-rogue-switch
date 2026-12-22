@@ -46,7 +46,7 @@ final class PowerBar {
             double sx = x0 + i * (SIZE + gap);
             if (i >= battle.powers().size()) {
                 Widgets.slot(g, sx, y, SIZE, SIZE, 0x2A2430, false);
-                Draw.textCentered(g, i < KEYS.length ? KeyEvent.getKeyText(KEYS[i]) : "", sx + SIZE / 2.0, y + SIZE / 2.0, Theme.bold(16), Theme.TEXT_FAINT);
+                Widgets.arrowKey(g, i, sx + SIZE / 2.0 - 9, y + SIZE / 2.0 - 9);
                 if (ui.hover(sx, y, SIZE, SIZE)) ui.tooltip("Empty power slot", List.of("Powers come from elites, bosses, merchants and events."));
                 continue;
             }
@@ -79,7 +79,7 @@ final class PowerBar {
             g.setColor(new Color(255, 255, 255, (int) (360 * ready[i])));
             g.fillRect((int) x + 4, (int) y + 4, SIZE - 8, SIZE - 8);
         }
-        Widgets.keycap(g, KeyEvent.getKeyText(KEYS[i]), x + 1, y + 1);
+        Widgets.arrowKey(g, i, x + 1, y + 1);
         if (p.manaCost() > 0) {
             g.setColor(new Color(12, 8, 18, 200));
             int cw = (int) Draw.width(g, String.valueOf(p.manaCost()), Theme.bold(11)) + 18;
@@ -89,7 +89,7 @@ final class PowerBar {
         }
         if (hover) {
             List<String> lines = new ArrayList<>(Widgets.powerLines(p));
-            if (p.targeted()) lines.add("Press " + KeyEvent.getKeyText(KEYS[i]) + " or click, then pick a spot on the board.");
+            if (p.targeted()) lines.add("Cast it, then pick a spot on the board.");
             ui.tooltip(p.name(), Theme.rgb(p.rarity().color), lines);
         }
         return ui.clicked(x, y, SIZE, SIZE);

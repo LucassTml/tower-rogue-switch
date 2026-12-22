@@ -31,6 +31,7 @@ final class Scroll {
         this.height = h;
         max = Math.max(0, content - h);
         boolean inside = ui.hover(x, y, w, h);
+        if (max > 0) ui.focus.scrolls(x, y, w, h);
         if (inside) target += ui.in.wheel * 64;
         if (ui.in.keyPressed(KeyEvent.VK_PAGE_DOWN)) target += h * 0.9;
         if (ui.in.keyPressed(KeyEvent.VK_PAGE_UP)) target -= h * 0.9;

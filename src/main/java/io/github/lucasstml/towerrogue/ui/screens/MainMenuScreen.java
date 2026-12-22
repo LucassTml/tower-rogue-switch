@@ -5,6 +5,7 @@ import io.github.lucasstml.towerrogue.run.RunState;
 import io.github.lucasstml.towerrogue.ui.App;
 import io.github.lucasstml.towerrogue.ui.Draw;
 import io.github.lucasstml.towerrogue.ui.Icons;
+import io.github.lucasstml.towerrogue.ui.Input;
 import io.github.lucasstml.towerrogue.ui.Screen;
 import io.github.lucasstml.towerrogue.ui.Theme;
 import io.github.lucasstml.towerrogue.ui.Ui;
@@ -48,7 +49,7 @@ public final class MainMenuScreen implements Screen {
         app.textInputActive = false;
         Widgets.background(g, time, Theme.GOLD);
         if (backdrop != null) {
-            backdrop.interact(ui.in, modal());
+            backdrop.interact(ui.in, modal() || overUpdate(ui.in));
             backdrop.render(g);
         }
 
@@ -82,7 +83,7 @@ public final class MainMenuScreen implements Screen {
         if (entry(g, ui, 0, y + 50, "Sanctum", "essence")) app.toSanctum();
         if (entry(g, ui, 1, y + 50, "Match history", "scroll")) app.toHistory();
         if (entry(g, ui, 0, y + 100, "Settings", "gear")) app.openSettings();
-        if (entry(g, ui, 1, y + 100, "How to play [H]", "question")) app.toggleHelp();
+        if (entry(g, ui, 1, y + 100, "How to play [-]", "question")) app.toggleHelp();
         if (app.settings.dev && entry(g, ui, 0, y + 150, "Dev: custom profile", "gear")) app.toDevProfile();
         if (entry(g, ui, app.settings.dev ? 1 : 0, y + 150, "Quit", "door", !app.settings.dev)) app.quit();
 
@@ -115,6 +116,12 @@ public final class MainMenuScreen implements Screen {
 
     private boolean modal() {
         return slots.modal() || notes.isOpen();
+    }
+
+    /** The update button lies over the castle, which would otherwise take the click. */
+    private boolean overUpdate(Input in) {
+        Updater.State s = app.updater.status().state();
+        return (s == Updater.State.AVAILABLE || s == Updater.State.READY) && in.mx >= 968 && in.mx < 1268 && in.my >= 590 && in.my < 630;
     }
 
     /** The new version, if there is one. Nothing is fetched or installed without a click here. */

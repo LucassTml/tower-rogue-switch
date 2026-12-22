@@ -88,6 +88,14 @@ final class Widgets {
     }
 
     /** Small label with the hotkey of a widget. */
+    /** The console's arrow buttons with one of them lit: left, up, right, down. */
+    static void arrowKey(Graphics2D g, int i, double x, double y) {
+        rect(g, x, y, 18, 18, INK);
+        rect(g, x + 7, y + 2, 4, 14, 0x8C7C8C);
+        rect(g, x + 2, y + 7, 14, 4, 0x8C7C8C);
+        rect(g, i == 0 ? x + 2 : i == 2 ? x + 11 : x + 7, i == 1 ? y + 2 : i == 3 ? y + 11 : y + 7, i % 2 == 0 ? 5 : 4, i % 2 == 0 ? 4 : 5, 0xF2BF4C);
+    }
+
     static void keycap(Graphics2D g, String key, double x, double y) {
         int w = (int) Math.max(14, Draw.width(g, key, Theme.bold(11)) + 7);
         rect(g, x, y, w, 15, INK);

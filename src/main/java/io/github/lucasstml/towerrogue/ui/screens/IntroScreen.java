@@ -1127,7 +1127,7 @@ public final class IntroScreen implements Screen {
         double a = (s.kind == Kind.LAND ? 1 - smooth((t - s.start) / 0.9) : 1) * Math.min(1, t / 0.8) * (0.8 + 0.2 * Math.sin(t * 3));
         if (a <= 0.01) return;
         Font key = Theme.bold(14), body = Theme.font(14);
-        String k = Lang.t("Space"), rest = Lang.t("to skip");
+        String k = "A", rest = Lang.t("to skip");
         int kw = g.getFontMetrics(key).stringWidth(k) + 18, bw = g.getFontMetrics(body).stringWidth(rest);
         int x = W - 24 - bw - 10 - kw, y = H - 46;
         g.setColor(Theme.alpha(Theme.PANEL, 0.9 * a));

@@ -1,72 +1,56 @@
 package io.github.lucasstml.towerrogue.update;
 
+import io.github.lucasstml.towerrogue.json.JsonArray;
 import io.github.lucasstml.towerrogue.json.JsonObject;
 import io.github.lucasstml.towerrogue.json.JsonParser;
-import io.github.lucasstml.towerrogue.json.JsonWriter;
+import io.github.lucasstml.towerrogue.ui.GameApp;
 
-import java.awt.Desktop;
 import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.List;
-import java.util.Map;
+import java.nio.file.StandardCopyOption;
 
 /**
- * Keeps the game up to date: looks for a new version in the background, prepares it when the player
- * asks, and has it installed once the game has closed. Screens draw {@link #status()}; they never wait.
+ * Updates of the Switch version. They come only from the releases of the Switch repository, never from the
+ * desktop game's, so a new version exists only once it has been published there on purpose. The installed NSP
+ * just starts the program on the SD card; an update replaces that program and the NSP stays as it is.
  */
 public final class Updater {
-    public enum State {
-        /** This copy can only be replaced by hand. */
-        OFF,
-        IDLE, CHECKING, CURRENT,
-        /** The last check brought no answer; the text says why. */
-        UNKNOWN,
-        AVAILABLE, WORKING,
-        /** Everything is prepared; {@link #restart()} or closing the game installs it. */
-        READY
-    }
+    public enum State { OFF, IDLE, CHECKING, CURRENT, UNKNOWN, AVAILABLE, WORKING, READY }
 
     /**
      * @param title    what the update is called on its button
      * @param text     one line for the player, or null
-     * @param progress share of the current step from 0 to 1, or -1 when unknown
-     * @param page     offer the release page, because the game cannot install this itself
+     * @param progress share of the download from 0 to 1, or -1 when unknown
+     * @param page     never set here; the desktop version offers its download page with it
      */
     public record Status(State state, String title, String text, double progress, boolean page) {
     }
 
-    private static final Duration PAUSE = Duration.ofHours(4);
-
-    private final Path saves;
-    private final UpdateSource source;
-    private final Path folder;
-    private volatile Status status;
-    private volatile UpdateSource.Found found;
-    private volatile Staging ready;
-    private boolean savesCopied, relaunch;
-
-    /** @param saves the save folder; backups and the time of the last check go there */
-    public Updater(Path saves) {
-        this.saves = saves;
-        Path jar = jar();
-        GitSource git = jar == null ? null : GitSource.of(jar);
-        ReleaseSource release = jar == null || git != null ? null : ReleaseSource.of(jar);
-        source = git != null ? git : release;
-        folder = git != null ? git.folder() : release != null ? release.root() : null;
-        status = source == null ? new Status(State.OFF, null, "This copy cannot update itself.", 0, true) : plain(State.IDLE, null);
+    private record Found(Version version, String program, long size, String sums) {
     }
 
-    private static Path jar() {
-        try {
-            Path p = Path.of(Updater.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
-            return p.toString().endsWith(".jar") ? p : null;
-        } catch (URISyntaxException | RuntimeException e) {
-            return null;
-        }
+    /** The parts of a release name that belong together; see switch/README.md. */
+    static final String REPO = "LucassTml/tower-rogue-switch", PROGRAM = "TwiceCursed.nro", SUMS = "SHA256SUMS.txt";
+    private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest",
+            FILES = "https://github.com/" + REPO + "/releases/download/";
+    private static final long MAX_SIZE = 400L << 20;
+
+    private final Path saves, program, fresh, old;
+    private volatile Status status;
+    private volatile Found found;
+    private volatile boolean ready;
+    private boolean savesCopied, relaunch;
+
+    /** @param saves the save folder; backups go there */
+    public Updater(Path saves) {
+        this.saves = saves;
+        String at = System.getProperty("app.program");
+        program = at == null ? null : Path.of(at);
+        fresh = at == null ? null : Path.of(at + ".new");
+        old = at == null ? null : Path.of(at + ".old");
+        status = at == null ? plain(State.OFF, "This copy cannot update itself.") : plain(State.IDLE, null);
     }
 
     private static Status plain(State state, String text) {
@@ -77,146 +61,163 @@ public final class Updater {
         return status;
     }
 
-    // ================================================================== checking
-
-    /** Called once when the window opens: reports on the last update and, if allowed, looks for the next. */
+    /** Called once when the game opens. With check it asks whether there is something new; it never installs by itself. */
     public void start(boolean check) {
-        if (source == null) return;
-        String last = Staging.finishLast(folder);
-        if ("ok".equals(last)) status = plain(State.IDLE, "Updated to " + Version.current().label() + ".");
-        else if (last != null) status = plain(State.IDLE, "The update could not be installed. The previous version is back.");
-        if (check) launch(() -> check(false));
+        if (program == null) return;
+        try {
+            Files.deleteIfExists(fresh);
+            if (Files.deleteIfExists(old)) status = plain(State.IDLE, "Updated to " + Version.current().label() + ".");
+        } catch (IOException e) {
+            System.err.println("Could not clean up after an update: " + e.getMessage());
+        }
+        if (check) launch(() -> check(status.text));
     }
 
     /** The "Check now" button. */
     public void checkNow() {
         State s = status.state;
-        if (source == null || s == State.CHECKING || s == State.WORKING || s == State.READY) return;
-        status = plain(State.CHECKING, null);
-        launch(() -> check(true));
+        if (program == null || s == State.CHECKING || s == State.WORKING || s == State.READY) return;
+        launch(() -> check(null));
     }
 
     private void launch(Runnable work) {
         Thread t = new Thread(() -> {
             synchronized (this) {
-                work.run();
+                try {
+                    work.run();
+                } catch (RuntimeException e) {
+                    e.printStackTrace();
+                    status = plain(State.UNKNOWN, "The update check failed.");
+                }
             }
         }, "updater");
         t.setDaemon(true);
         t.start();
     }
 
-    private void check(boolean now) {
-        if (!now && status.state != State.IDLE) return;
-        String installed = source.installed();
-        String news = status.text;
-        if (!now && remembered(installed)) {
-            if (found != null) status = available(found, news);
+    private void check(String news) {
+        status = plain(State.CHECKING, news);
+        int[] code = new int[1];
+        byte[] answer = Net.get(LATEST, 1 << 20, code);
+        if (code[0] == 404) {
+            status = plain(State.CURRENT, news);
             return;
         }
-        status = plain(State.CHECKING, news);
-        try {
-            found = source.check();
-            remember(installed);
-            status = found == null ? plain(State.CURRENT, news) : available(found, found.blocked() == null ? news : found.blocked());
-        } catch (UpdateException e) {
-            log(e);
-            found = null;
-            if (e.answered) remember(installed);
-            // At the start nobody asked, so only Settings mentions it.
-            status = plain(State.UNKNOWN, e.getMessage());
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            status = plain(State.UNKNOWN, "The update check failed.");
+        if (answer == null || code[0] != 200) {
+            status = plain(State.UNKNOWN, code[0] == 0 ? "No connection to GitHub." : "GitHub did not answer the update check.");
+            return;
         }
+        found = read(new String(answer, StandardCharsets.UTF_8));
+        status = found == null ? plain(State.CURRENT, news) : new Status(State.AVAILABLE, title(found), news, 0, false);
     }
 
-    private static Status available(UpdateSource.Found f, String text) {
-        return new Status(State.AVAILABLE, title(f), text, 0, f.page());
-    }
-
-    private static String title(UpdateSource.Found f) {
-        if (f.commits() == 0) return "Update to " + f.version().label();
-        return f.commits() == 1 ? "Update: 1 new commit" : "Update: " + f.commits() + " new commits";
-    }
-
-    private static void log(UpdateException e) {
-        if (e.getCause() != null) System.err.println(e.getMessage() + " " + e.getCause());
-    }
-
-    // The last answer is kept for a few hours, so that starting the game often does not ask each time.
-
-    private Path memory() {
-        return saves.resolve("update.json");
-    }
-
-    private boolean remembered(String installed) {
-        try {
-            if (!Files.exists(memory()) || !(JsonParser.parse(Files.readString(memory())) instanceof JsonObject o)) return false;
-            long age = System.currentTimeMillis() - o.getLong("checked", 0);
-            if (age < 0 || age > PAUSE.toMillis() || !o.getString("installed", "").equals(installed)) return false;
-            Version v = Version.parse(o.getString("version", ""));
-            found = v == null ? null : new UpdateSource.Found(v, o.getInt("commits", 0), null, false);
-            return true;
-        } catch (IOException | RuntimeException e) {
-            return false;
+    /** The release in GitHub's answer, or null when it is not newer or not complete. */
+    static Found read(String json) {
+        if (!(JsonParser.parse(json) instanceof JsonObject o)) return null;
+        Version v = Version.parse(o.getString("tag_name", ""));
+        if (v == null || v.compareTo(Version.current()) <= 0 || !(o.get("assets") instanceof JsonArray files)) return null;
+        String program = null, sums = null;
+        long size = 0;
+        for (Object f : files) {
+            if (!(f instanceof JsonObject a)) continue;
+            String name = a.getString("name", ""), url = a.getString("browser_download_url", "");
+            if (!url.startsWith(FILES)) continue;
+            if (name.equals(PROGRAM)) {
+                program = url;
+                size = a.getLong("size", 0);
+            } else if (name.equals(SUMS)) sums = url;
         }
+        return program == null || sums == null || size <= 0 || size > MAX_SIZE ? null : new Found(v, program, size, sums);
     }
 
-    private void remember(String installed) {
-        JsonObject o = new JsonObject().put("checked", System.currentTimeMillis()).put("installed", installed);
-        if (found != null) o.put("version", found.version().toString()).put("commits", found.commits());
-        try {
-            Files.createDirectories(saves);
-            Files.writeString(memory(), JsonWriter.write(o, true));
-        } catch (IOException e) {
-            System.err.println("Could not note the update check: " + e.getMessage());
-        }
+    private static String title(Found f) {
+        return "Update to " + f.version().label();
     }
 
-    // ================================================================== updating
-
-    /** Fetches and prepares the update the player just asked for. Only the main menu offers this. */
+    /** Downloads the update the player just asked for. Only the main menu offers this. */
     public void update() {
-        UpdateSource.Found f = found;
+        Found f = found;
         if (f == null || status.state != State.AVAILABLE) return;
-        status = new Status(State.WORKING, title(f), "Starting", -1, false);
-        launch(() -> prepare(f));
+        status = new Status(State.WORKING, title(f), "Downloading", 0, false);
+        launch(() -> {
+            String problem = fetch(f);
+            ready = problem == null;
+            status = ready ? plain(State.READY, null) : new Status(State.AVAILABLE, title(f), problem, 0, false);
+        });
     }
 
-    private void prepare(UpdateSource.Found f) {
+    /** Leaves a checked program next to the installed one; returns what went wrong, or null. */
+    private String fetch(Found f) {
+        int[] code = new int[1];
+        byte[] list = Net.get(f.sums(), 1 << 16, code);
+        String want = list == null || code[0] != 200 ? null : sum(new String(list, StandardCharsets.UTF_8));
+        if (want == null) return "The update could not be checked, so it was not downloaded.";
+        long[] done = new long[1];
+        Thread watch = new Thread(() -> {
+            try {
+                while (status.state == State.WORKING) {
+                    status = new Status(State.WORKING, title(f), "Downloading", Math.min(1, done[0] / (double) f.size()), false);
+                    Thread.sleep(100);
+                }
+            } catch (InterruptedException e) {
+                // the download is over
+            }
+        }, "update-progress");
+        watch.setDaemon(true);
+        watch.start();
+        boolean got = Net.download(f.program(), fresh.toString(), f.size(), done);
+        watch.interrupt();
         try {
-            ready = source.prepare(f, (text, share) -> status = new Status(State.WORKING, title(f), text, share, false));
-            status = plain(State.READY, null);
-        } catch (UpdateException e) {
-            log(e);
-            status = new Status(State.AVAILABLE, title(f), e.getMessage(), 0, e.page);
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            status = new Status(State.AVAILABLE, title(f), "The update failed. Nothing was changed.", 0, false);
+            watch.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
+        String problem = !got ? "The download stopped. Nothing was changed."
+                : !want.equals(Net.sha256(fresh.toString())) || !Net.isProgram(fresh.toString(), f.size()) ? "The download was damaged. Nothing was changed." : null;
+        if (problem != null) {
+            try {
+                Files.deleteIfExists(fresh);
+            } catch (IOException e) {
+                System.err.println("Could not delete the download: " + e.getMessage());
+            }
+        }
+        return problem;
     }
 
-    /**
-     * Makes the installation start the new version after it; call with everything saved, then close the game.
-     *
-     * @return false if the saves could not be copied first, in which case nothing happens
-     */
+    /** The program's line in a sha256sum list. */
+    static String sum(String list) {
+        for (String line : list.split("\n")) {
+            String[] part = line.strip().split("\\s+");
+            if (part.length == 2 && (part[1].equals(PROGRAM) || part[1].equals("*" + PROGRAM)) && part[0].matches("[0-9a-f]{64}")) return part[0];
+        }
+        return null;
+    }
+
+    /** Asks for a restart into the new version; call with everything saved, then close the game. */
     public boolean restart() {
-        if (ready == null) return false;
+        if (!ready) return false;
         relaunch = copySaves();
         if (!relaunch) status = plain(State.READY, "The saves could not be backed up, so nothing was installed.");
         return relaunch;
     }
 
-    /** The last thing the game does: hands a prepared update to the script that installs it. */
+    /** The last thing the game does: puts a downloaded update in place. The old program stays until the new one has started. */
     public void finish() {
-        if (ready == null || !copySaves()) return;
+        if (!ready || !copySaves()) return;
+        GameApp.releaseFiles();
         try {
-            ready.swapAfterExit(relaunch);
+            Files.move(program, old, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(fresh, program);
+            } catch (IOException e) {
+                Files.move(old, program);
+                throw e;
+            }
         } catch (IOException e) {
             System.err.println("Could not install the update: " + e.getMessage());
+            return;
         }
+        if (relaunch) GameApp.relaunch(program.toString());
     }
 
     private boolean copySaves() {
@@ -230,42 +231,7 @@ public final class Updater {
         return savesCopied;
     }
 
-    /** Shows the release page in the browser. */
+    /** There is no browser to open. */
     public void openPage() {
-        Thread t = new Thread(() -> {
-            try {
-                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                    Desktop.getDesktop().browse(URI.create(ReleaseSource.PAGE));
-                    return;
-                }
-            } catch (IOException | RuntimeException e) {
-                System.err.println("Could not open the browser: " + e.getMessage());
-            }
-            if (!Commands.WINDOWS) Commands.run(Path.of(System.getProperty("user.home")), 20, Map.of(), List.of("xdg-open", ReleaseSource.PAGE));
-        }, "open-page");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    // ================================================================== command line
-
-    /** {@code --update}: the same without a window, installed when this process ends. */
-    public int commandLine() {
-        if (source == null) {
-            System.out.println(status.text);
-            return 1;
-        }
-        Staging.finishLast(folder);
-        System.out.println("Version " + Version.current() + ", looking for a newer one...");
-        check(true);
-        if (status.state == State.AVAILABLE && status.text == null) prepare(found);
-        if (status.state == State.READY) {
-            finish();
-            System.out.println("Ready. It is installed as soon as this program ends.");
-            return 0;
-        }
-        if (status.title != null) System.out.println(status.title);
-        System.out.println(status.state == State.CURRENT ? "This is the newest version." : status.text);
-        return status.state == State.CURRENT ? 0 : 1;
     }
 }

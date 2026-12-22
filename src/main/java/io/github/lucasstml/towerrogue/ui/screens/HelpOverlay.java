@@ -13,10 +13,10 @@ public final class HelpOverlay {
 
     /** Sprite or icon, title, text. */
     private static final String[][] STEPS = {
-            {"towers/archer", "Build towers", "Pick a tower on the right (or press 1-9), then click a free tile near the road. Towers cost mana, the blue drop."},
-            {"ui/flag", "Start the wave", "Press Space. Enemies walk the road to your castle and towers shoot on their own. Kills and cleared waves give mana."},
-            {"ui/star", "Upgrade", "Click a tower, then press U. At level 3 you choose one of two specializations."},
-            {"ui/bolt", "Use your powers", "Press Q or W. Some need a click on the map. They recharge while a wave is running."},
+            {"towers/archer", "Build towers", "Pick a tower on the right, then a free tile near the road. Towers cost mana, the blue drop."},
+            {"ui/flag", "Start the wave", "Press X. Enemies walk the road to your castle and towers shoot on their own. Kills and cleared waves give mana."},
+            {"ui/star", "Upgrade", "Select a tower, then press Y. At level 3 you choose one of two specializations."},
+            {"ui/bolt", "Use your powers", "Press an arrow button. Some need a spot on the map. They recharge while a wave is running."},
             {"ui/chest", "Choose your path", "After a battle, take a reward and pick the next stop on the map. Each act ends with a boss, and some bosses come back as another one."},
             {"ui/heart", "Lose, learn, return", "HP lost in one battle stays lost in the next. At 0 the run is over, but Essence and achievements stay and unlock heroes, towers and items."},
     };
@@ -25,12 +25,12 @@ public final class HelpOverlay {
             "Towers of the same kind make each other stronger. See the labels below the map.",
             "Glowing rune tiles make the tower on them stronger.",
             "Selling a tower is free before the first wave.",
-            "Hover over anything to see what it does.",
+            "Move onto anything, or rest a finger on it, to see what it does.",
     };
     private static final String[][] KEYS = {
-            {"1-9", "Choose a tower"}, {"Shift+click", "Keep building"}, {"Right-click", "Cancel"}, {"Space", "Start the next wave"},
-            {"Q W E R", "Powers"}, {"U / S / T", "Upgrade / sell / target"}, {"P / F", "Pause / speed"}, {"M / F11", "Mute / fullscreen"},
-            {"Esc / H", "Menu / this help"},
+            {"Left stick", "Select items"}, {"Right stick", "Move the pointer"}, {"A / B", "Confirm / cancel"}, {"X", "Start the next wave"},
+            {"Arrows", "Powers"}, {"Y", "Upgrade the tower"}, {"L / R", "Pause / speed"}, {"ZL", "Hold: keep building, scroll"},
+            {"+ / -", "Menu / this help"},
     };
 
     public void toggle() {
@@ -67,14 +67,14 @@ public final class HelpOverlay {
             ry += Draw.paragraph(g, tip, rx + 16, ry, rw - 16, Theme.font(14), Theme.TEXT_DIM, 17) + 7;
         }
         ry += 14;
-        Draw.text(g, "Keys", rx, ry, Theme.bold(17), Theme.GOLD);
+        Draw.text(g, "Controls", rx, ry, Theme.bold(17), Theme.GOLD);
         ry += 22;
         for (String[] k : KEYS) {
             Draw.text(g, k[0], rx, ry, Theme.bold(14), Theme.TEXT);
             Draw.text(g, k[1], rx + 130, ry, Theme.font(14), Theme.TEXT_DIM);
             ry += 20;
         }
-        if (ui.button("Close  [H]", 640 - 90, y + h - 52, 180, 40, true, Ui.Style.PRIMARY) || closeKey) {
+        if (ui.button("Close  [-]", 640 - 90, y + h - 52, 180, 40, true, Ui.Style.PRIMARY) || closeKey) {
             open = false;
         }
     }

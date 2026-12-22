@@ -1,0 +1,41 @@
+# Builds the game from the C++ the converter wrote (GENERATED) and the hand-written parts in this folder.
+cmake_minimum_required(VERSION 3.20)
+project(TwiceCursed CXX C)
+
+set(GENERATED "" CACHE PATH "The src folder with the converted game, native/vm already copied over it")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_EXTENSIONS ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_FLAGS_RELEASE "-O2")
+
+file(GLOB_RECURSE CONVERTED CONFIGURE_DEPENDS ${GENERATED}/*.cpp)
+# No JNI, no zip files, no reflection: the game uses none of them
+list(FILTER CONVERTED EXCLUDE REGEX "${GENERATED}/(main|jni|ZipFile|Proxy|Platform|Runtime)\\.cpp$")
+file(GLOB OWN CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+
+list(FILTER CONVERTED EXCLUDE REGEX "/asmjit/")
+if(NINTENDO_SWITCH)
+    set(PORTLIBS $ENV{DEVKITPRO}/portlibs/switch)
+    set(LIBS_INCLUDE_DIRS ${PORTLIBS}/include ${PORTLIBS}/include/freetype2 ${PORTLIBS}/include/harfbuzz ${PORTLIBS}/include/SDL2)
+    set(LIBS_LDFLAGS -lfreetype -lharfbuzz -lbz2 -lcurl -lSDL2 -lEGL -lglapi -ldrm_nouveau -lpng16 -lz -lm)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBS REQUIRED freetype2 harfbuzz libcurl sdl2 libpng zlib)
+    pkg_check_modules(CRYPTO REQUIRED libcrypto)
+endif()
+
+add_executable(TwiceCursed ${CONVERTED} ${OWN})
+target_include_directories(TwiceCursed PRIVATE ${GENERATED} ${CMAKE_CURRENT_SOURCE_DIR} ${LIBS_INCLUDE_DIRS})
+# Java's numbers wrap around, and its arrays are read as whatever they hold
+target_compile_options(TwiceCursed PRIVATE -w -fwrapv -fno-strict-aliasing -ffp-contract=off -ffunction-sections -fdata-sections ${LIBS_CFLAGS_OTHER})
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gfx.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+target_link_options(TwiceCursed PRIVATE -Wl,--gc-sections)
+if(NINTENDO_SWITCH)
+    target_link_options(TwiceCursed PRIVATE -Wl,--wrap=__syscall_thread_create)
+    target_link_libraries(TwiceCursed PRIVATE -Wl,--start-group ${LIBS_LDFLAGS} nx -Wl,--end-group)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(TwiceCursed PRIVATE ${LIBS_LDFLAGS} ${CRYPTO_LDFLAGS} Threads::Threads)
+endif()

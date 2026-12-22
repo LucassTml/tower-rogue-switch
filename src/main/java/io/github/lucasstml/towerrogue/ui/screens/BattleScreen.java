@@ -39,8 +39,8 @@ import java.util.List;
  * {@link Battlefield}, effects come from {@link BattleFx} and boss scenes from {@link BossMoments}.
  */
 public final class BattleScreen implements Screen {
-    private static final int TILE = Battlefield.TILE;
-    private static final int BX = 12, BY = 64, BW = Battlefield.W, BH = Battlefield.H;
+    public static final int TILE = Battlefield.TILE;
+    public static final int BX = 12, BY = 64, BW = Battlefield.W, BH = Battlefield.H;
     private static final int SX = 924, SY = 54, SW = 344;
     private static final double AUTO_WAVE_DELAY = 1.5;
 
@@ -175,6 +175,11 @@ public final class BattleScreen implements Screen {
     }
 
     // ================================================================== input
+
+    /** Whether the board has the controls: no menu and no result is up. */
+    public boolean playing() {
+        return !menuOpen && !ended;
+    }
 
     private void handleKeys(Ui ui) {
         var in = ui.in;
@@ -576,7 +581,7 @@ public final class BattleScreen implements Screen {
         String label;
         boolean can = battle.canStartWave();
         if (battle.state() == Battle.State.PREP) {
-            label = (battle.wavesStarted() + 1 == battle.totalWaves() ? "Start Final Wave" : "Start Wave " + (battle.wavesStarted() + 1)) + "   [Space]";
+            label = (battle.wavesStarted() + 1 == battle.totalWaves() ? "Start Final Wave" : "Start Wave " + (battle.wavesStarted() + 1)) + "   [X]";
         } else if (battle.wavesStarted() >= battle.totalWaves()) {
             label = "Final wave in progress";
         } else {
@@ -671,7 +676,7 @@ public final class BattleScreen implements Screen {
             confirmAbandon = false;
         }
         if (ui.button("Settings", bx, y + 130, bw, 44, true)) app.openSettings();
-        if (ui.button("How to play  [H]", bx, y + 184, bw, 44, true)) app.toggleHelp();
+        if (ui.button("How to play  [-]", bx, y + 184, bw, 44, true)) app.toggleHelp();
         if (ui.button("Save & quit to menu", bx, y + 238, bw, 44, true)) app.toMainMenu();
         if (ui.button(confirmAbandon ? "Click again to abandon" : "Abandon run", bx, y + 292, bw, 44, true, Ui.Style.DANGER)) {
             if (confirmAbandon) {
