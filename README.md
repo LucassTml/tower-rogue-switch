@@ -6,7 +6,7 @@ The Switch version of **[Twice Cursed](https://github.com/LucassTml/tower-rogue)
 
 This is a separate project from the Windows/Linux game. It does **not** follow every change made there: it gets a new version only when its owner decides to.
 
-> **Status:** tested on a PC with simulated controller and touch input. Not yet confirmed on a real console.
+> **Status:** starts and plays on a real Switch (system 22.5.0). Long runs are still being tested.
 
 ## Install
 
