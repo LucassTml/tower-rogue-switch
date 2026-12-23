@@ -384,8 +384,26 @@ public final class Draw {
     }
 
     public static List<String> wrap(Graphics2D g, String text, Font f, double maxW) {
-        List<String> lines = new ArrayList<>();
         String full = Lang.t(text);
+        Wrapped key = new Wrapped(full, f, maxW, g.getTransform().getScaleX());
+        List<String> known = WRAPPED.get(key);
+        if (known == null) {
+            if (WRAPPED.size() > 600) WRAPPED.clear();
+            known = wrapNow(g, full, f, maxW);
+            WRAPPED.put(key, known);
+        }
+        for (String l : known) Lang.done(text, full, l);
+        return new ArrayList<>(known);
+    }
+
+    private record Wrapped(String text, Font font, double width, double scale) {
+    }
+
+    /** The same paragraphs are on screen in every picture, and taking them apart is slow. */
+    private static final java.util.Map<Wrapped, List<String>> WRAPPED = new java.util.HashMap<>();
+
+    private static List<String> wrapNow(Graphics2D g, String full, Font f, double maxW) {
+        List<String> lines = new ArrayList<>();
         for (String para : full.split("\n")) {
             StringBuilder line = new StringBuilder();
             for (String word : para.split(" ")) {
@@ -399,7 +417,6 @@ public final class Draw {
             }
             lines.add(line.toString());
         }
-        for (String l : lines) Lang.done(text, full, l);
         return lines;
     }
 

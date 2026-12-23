@@ -46,16 +46,22 @@ final class Widgets {
 
     /** Dark full-screen gradient, dithered once and then reused: painting gradients every frame is slow. */
     static void backdrop(Graphics2D g) {
+        g.drawImage(backdrop(), 0, 0, null);
+    }
+
+    /** Made once, ahead of time (ui/ArtLoader). */
+    static synchronized BufferedImage backdrop() {
         if (backdrop == null) {
-            backdrop = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB);
+            BufferedImage made = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB);
             for (int y = 0; y < 720; y++) {
                 for (int x = 0; x < 1280; x++) {
                     double t = y / 720.0 * 14 + ((x / 2 + y / 2) % 2 == 0 ? 0.25 : -0.25);
-                    backdrop.setRGB(x, y, PixelBuffer.mix(0x1D1722, 0x0E0B12, (int) (Math.max(0, Math.floor(t)) / 14 * 256)));
+                    made.setRGB(x, y, PixelBuffer.mix(0x1D1722, 0x0E0B12, (int) (Math.max(0, Math.floor(t)) / 14 * 256)));
                 }
             }
+            backdrop = made;
         }
-        g.drawImage(backdrop, 0, 0, null);
+        return backdrop;
     }
 
     static void background(Graphics2D g, double time, Color accent) {

@@ -291,6 +291,23 @@ public final class LoadoutScreen implements Screen {
     }
 
     private static void glow(Graphics2D g, double x, double w, Color c, double alpha, int rung) {
+        // Only around the card: what lies under it was most of the work and cannot be seen
+        int far = 4 * (4 + rung) + 4, x0 = (int) x, y0 = (int) CARD_Y, x1 = (int) (x + w), y1 = (int) (CARD_Y + CARD_H), in = 10;
+        if (x1 - x0 < 4 * in) {
+            glowPart(g, x, w, c, alpha, rung);
+            return;
+        }
+        int[][] parts = {{x0 - far, y0 - far, x1 + far, y0 + in}, {x0 - far, y1 - in, x1 + far, y1 + far},
+                {x0 - far, y0 + in, x0 + in, y1 - in}, {x1 - in, y0 + in, x1 + far, y1 - in}};
+        java.awt.Shape old = g.getClip();
+        for (int[] p : parts) {
+            g.clipRect(p[0], p[1], p[2] - p[0], p[3] - p[1]);
+            glowPart(g, x, w, c, alpha, rung);
+            g.setClip(old);
+        }
+    }
+
+    private static void glowPart(Graphics2D g, double x, double w, Color c, double alpha, int rung) {
         for (int i = 1; i <= 4 + rung; i++) {
             double d = i * 4;
             Draw.fillRound(g, x - d, CARD_Y - d, w + d * 2, CARD_H + d * 2, 18 + d, Theme.alpha(c, alpha / (i + 0.6)));

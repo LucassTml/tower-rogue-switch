@@ -23,6 +23,7 @@ final class ArtLoader {
 
     private static void load(Content content) {
         long began = System.nanoTime();
+        io.github.lucasstml.towerrogue.ui.screens.RunMapScreen.backdrop(); // The first screen after the intro needs it
         int n = 0;
         for (EnemyDef e : content.enemies()) n += strip((e.boss() ? "bosses/" : "enemies/") + e.id(), 0, true);
         for (TowerDef d : content.towers()) {

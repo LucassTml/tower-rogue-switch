@@ -81,9 +81,12 @@ static void profile() {
 }
 #endif
 
+extern "C" void keepReserve();
+
 int main(int argc, char **argv) {
     appArgc = argc;
     appArgv = argv;
+    keepReserve();
 #ifndef __SWITCH__
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0); // So that a debugger may look at a stuck test
     if (getenv("PROF") || getenv("JPROF")) profile();
@@ -95,6 +98,10 @@ int main(int argc, char **argv) {
     mkdir("sdmc:/switch", 0777);
     mkdir("sdmc:/switch/TwiceCursed", 0777);
     // Messages and crash reports for whoever has to find out what went wrong
+    // The logs of the last starts stay: after a crash the next start would erase the one that matters
+    auto old = [](int i) { return "sdmc:/switch/TwiceCursed/log" + (i ? "-" + std::to_string(i) : std::string()) + ".txt"; };
+    unlink(old(4).c_str());
+    for (int i = 3; i >= 0; i--) rename(old(i).c_str(), old(i + 1).c_str());
     freopen("sdmc:/switch/TwiceCursed/log.txt", "w", stderr);
     dup2(fileno(stderr), fileno(stdout));
     setvbuf(stderr, nullptr, _IOLBF, 1024);
@@ -108,6 +115,9 @@ int main(int argc, char **argv) {
         } catch (...) {
             note("ended: unknown exception");
         }
+        static char text[6000];
+        describeThreads(text, sizeof(text));
+        note("%s", text);
         abort();
     });
     u64 total = 0, used = 0;

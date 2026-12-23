@@ -567,19 +567,40 @@ void image(const Target &t, const Clip &c, const Picture &s, const Matrix &m, bo
         if (!bilinear) {
             column.resize(n);
             for (int i = 0; i < n; i++) column[i] = std::clamp((int) std::floor((x0 + i + 0.5 - m.e) / m.a), s.x0, s.x1 - 1);
-            int last = -1;
-            bool solid = s.opaque && alpha == 255 && !c.mask && (t.opaque || rule != ATOP);
-            for (int y = y0; y < y1; y++) {
-                int v = std::clamp((int) std::floor((y + 0.5 - m.f) / m.d), s.y0, s.y1 - 1);
-                if (v != last) {
-                    const u32 *from = s.p + (ptrdiff_t) v * s.stride;
-                    u32 add = s.opaque ? 0xFF000000 : 0;
-                    for (int i = 0; i < n; i++) line[i] = from[column[i]] | add;
-                    last = v;
+            bool plain = alpha == 255 && !c.mask && (t.opaque || rule != ATOP);
+            int bands = (long) n * (y1 - y0) > 40000 ? 6 : 1;
+            const int *at = column.data();
+            // Twice the size, like all art: the pixel that starts at i is seen twice
+            int whole = 0;
+            if (m.a == 2) while (whole + 2 <= n && at[whole] == at[whole + 1] && at[whole] == at[0] + whole / 2) whole += 2;
+            inParallel(bands, [&](int k) {
+                static thread_local std::vector<u32> own;
+                own.resize(n);
+                u32 *__restrict out = own.data();
+                int last = -1, a = 0, b = 0; // From a to b nothing shines through, so most of a panel is only copied
+                for (int y = y0 + (y1 - y0) * k / bands, end = y0 + (y1 - y0) * (k + 1) / bands; y < end; y++) {
+                    int v = std::clamp((int) std::floor((y + 0.5 - m.f) / m.d), s.y0, s.y1 - 1);
+                    if (v != last) {
+                        const u32 *__restrict from = s.p + (ptrdiff_t) v * s.stride;
+                        u32 add = s.opaque ? 0xFF000000 : 0;
+                        const u32 *pair = from + at[0];
+                        for (int i = 0; i < whole / 2; i++) out[2 * i] = out[2 * i + 1] = pair[i] | add;
+                        for (int i = whole; i < n; i++) out[i] = from[at[i]] | add;
+                        last = v;
+                        a = 0, b = n;
+                        if (!plain) b = 0;
+                        else if (!s.opaque) {
+                            while (a < n && out[a] < 0xFF000000) a++;
+                            for (b = a; b < n && out[b] >= 0xFF000000;) b++;
+                            if (b - a < 16) a = b = 0;
+                        }
+                    }
+                    u32 *d = t.row(y) + x0;
+                    if (a > 0) blendRow(d, out, a, t.opaque, rule, alpha, c.row(x0, y), nullptr);
+                    if (b > a) memcpy(d + a, out + a, (size_t) (b - a) * 4);
+                    if (b < n) blendRow(d + b, out + b, n - b, t.opaque, rule, alpha, c.row(x0 + b, y), nullptr);
                 }
-                if (solid) memcpy(t.row(y) + x0, line.data(), (size_t) n * 4);
-                else blendRow(t.row(y) + x0, line.data(), n, t.opaque, rule, alpha, c.row(x0, y), nullptr);
-            }
+            });
             return;
         }
         if (s.opaque && n > 32) {
@@ -734,7 +755,11 @@ void SM_java_awt_Gfx_rect_Array1_int_int_int_boolean_int_int_int_int_int_int_Arr
         jint x0, jint y0, jint x1, jint y1, jint argb, jint rule, jobject mask, jint mx, jint my, jint mw) {
     Target t{ items<u32>(d) + off, stride, opaque };
     auto m = items<u8>(mask);
-    for (int y = y0; y < y1; y++) fill(t.row(y) + x0, x1 - x0, (u32) argb, opaque, rule, m ? m + (ptrdiff_t) (y - my) * mw + (x0 - mx) : nullptr);
+    auto rows = [&](int from, int to) {
+        for (int y = from; y < to; y++) fill(t.row(y) + x0, x1 - x0, (u32) argb, opaque, rule, m ? m + (ptrdiff_t) (y - my) * mw + (x0 - mx) : nullptr);
+    };
+    if ((long) (x1 - x0) * (y1 - y0) > 40000) inParallel(6, [&](int k) { rows(y0 + (y1 - y0) * k / 6, y0 + (y1 - y0) * (k + 1) / 6); });
+    else rows(y0, y1);
 }
 
 void SM_java_awt_Gfx_path_Array1_int_int_int_boolean_Array1_int_Array1_byte_Array1_byte_int_Array1_double_boolean_Array1_double_boolean_float_int_int_float_Array1_float_int_int_Array1_double_Array1_int_int(

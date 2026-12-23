@@ -75,6 +75,7 @@ public final class Frames {
 
     /** Distance from the edge of a rounded box: 0 outside, 1 on the outermost ring, 2 on the next... capped at 6. */
     private static int depth(int x, int y, int w, int h, int r) {
+        if (r <= 6 && x >= 6 && y >= 6 && w - x > 6 && h - y > 6) return 6; // Nearly all of a box: no need to look closer
         int d = 0;
         while (d < 6) {
             int rr = Math.max(0, r - d), bx = x - d, by = y - d, bw = w - 2 * d, bh = h - 2 * d;
@@ -100,15 +101,14 @@ public final class Frames {
         return img;
     }
 
-    private static void shadow(BufferedImage img, int w, int h, int r) {
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                if (depth(x, y, w, h, r) > 0) img.setRGB(x + 1, y + 2, 0x66000000);
-    }
-
     private static void panel(BufferedImage img, Key k) {
         int w = k.w, h = k.h, r = Math.min(3, Math.min(w, h) / 4);
-        shadow(img, w, h, r);
+        int iw = img.getWidth();
+        int[] px = new int[iw * img.getHeight()];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (depth(x, y, w, h, r) > 0) px[(y + 2) * iw + x + 1] = 0x66000000;
+        // The cloth has nine colours in all
+        int[] dye = new int[9];
+        for (int i = 0; i < 9; i++) dye[i] = shade(k.fill, (i / 3 == 0 ? 1.05 : i / 3 == 1 ? 1 : 0.93) * (i % 3 == 0 ? 1 : i % 3 == 1 ? 1.05 : 0.95));
         boolean stitched = w >= 56 && h >= 28;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
@@ -123,15 +123,16 @@ public final class Frames {
                 } else if (d == 3) {
                     c = corner(x, y, w, h, 7) ? shade(k.border, lit ? 0.9 : 0.6) : shade(k.fill, 0.55);
                 } else {
-                    c = cloth(k.fill, x, y, h);
+                    c = dye[cloth(x, y, h)];
                     if (stitched && d == 5 && !corner(x, y, w, h, 8)) {
                         int t = y == 4 || y == h - 5 ? x : y;
                         if (t % 5 < 3) c = mix(c, k.border, 0.34);
                     }
                 }
-                img.setRGB(x, y, c);
+                px[y * iw + x] = c;
             }
         }
+        img.setRGB(0, 0, iw, img.getHeight(), px, 0, iw);
         if (w >= 24 && h >= 20) {
             for (int[] p : new int[][]{{3, 3}, {w - 4, 3}, {3, h - 4}, {w - 4, h - 4}}) img.setRGB(p[0], p[1], shade(k.border, 1.35));
         }
@@ -142,13 +143,10 @@ public final class Frames {
     }
 
     /** Woven texture: darker towards the bottom in three dithered bands, with short random threads. */
-    private static int cloth(int fill, int x, int y, int h) {
+    private static int cloth(int x, int y, int h) {
         double t = (double) y / h + ((x + y) % 2 == 0 ? 0.02 : -0.02);
-        double f = t < 0.3 ? 1.05 : t < 0.72 ? 1 : 0.93;
         int n = hash(x / 3, y, 11) & 31;
-        if (n == 0) f *= 1.05;
-        else if (n < 3) f *= 0.95;
-        return shade(fill, f);
+        return (t < 0.3 ? 0 : t < 0.72 ? 3 : 6) + (n == 0 ? 1 : n < 3 ? 2 : 0);
     }
 
     private static void well(BufferedImage img, Key k) {

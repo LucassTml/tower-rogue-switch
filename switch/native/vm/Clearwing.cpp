@@ -469,6 +469,7 @@ void recordStack(jcontext ctx);
 /// Creates a new context. Does not throw exceptions.
 jcontext createContext() {
     auto context = new Context;
+    context->nativeThread = nullptr;
     acquireCriticalLock();
     threadContexts.emplace_back(context);
     releaseCriticalLock();
@@ -506,6 +507,29 @@ __attribute__((noinline)) void recordStack(jcontext ctx) {
             : : "r"(ctx->registers) : "memory");
 #endif
     ctx->stackLow = (char *) __builtin_frame_address(0);
+}
+
+/// What every thread is doing, innermost method first, for reports about crashes and freezes. Takes no locks: it may be
+/// called when everything is stuck, so what it reads may be changing.
+int describeThreads(char *out, int size) {
+    int n = 0;
+    auto add = [&](const char *format, auto... args) { if (n < size - 1) n += std::max(0, std::min(size - 1 - n, snprintf(out + n, size - n, format, args...))); };
+    if (size > 0) out[0] = 0;
+    for (size_t t = 0; t < threadContexts.size(); t++) {
+        auto ctx = threadContexts[t];
+        if (!ctx || ctx->dead) continue;
+        int depth = std::clamp(ctx->stackDepth, 0, MAX_STACK_DEPTH - 1);
+        add("thread %d%s%s:", (int) t, ctx == threadContext ? " (this one)" : "", ctx->suspended ? ", waiting" : "");
+        for (int i = depth - 1; i >= 0 && i >= depth - 14; i--) {
+            auto info = ctx->frames[i].info;
+            int at = ctx->frames[i].location;
+            if (!info || !info->method) continue;
+            auto name = strstr(info->method, "towerrogue/");
+            add(" %s:%d", name ? name + 11 : info->method, at >= 0 && at < info->locationCount ? info->locations[at].lineNumber : -1);
+        }
+        add("%s", "\n");
+    }
+    return n;
 }
 
 /// Suspends a thread while the VM is suspended. Does not throw exceptions.

@@ -6,7 +6,7 @@
 // are rare there, and mostly happen when a new screen opens (tidy).
 #ifdef __SWITCH__
 int64_t memoryBetweenCollections(); // platform.cpp
-static const int64_t GC_TRIGGER = memoryBetweenCollections(), GC_TIDY = int64_t(96) << 20;
+static const int64_t GC_TRIGGER = memoryBetweenCollections(), GC_TIDY = std::min(GC_TRIGGER / 2, int64_t(300) << 20);
 #else
 static const int64_t GC_TRIGGER = int64_t(getenv("GC_MB") ? atoi(getenv("GC_MB")) : 256) << 20, GC_TIDY = int64_t(96) << 20;
 #endif
@@ -18,6 +18,18 @@ struct Block {
     int count;
     char *slot(int i) { return (char *) this + 64 + (size_t) i * kind * UNIT; }
 };
+
+// For test builds with -fsanitize=address: any use of what an object held after it was collected is reported
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+#define FORBID(object, size) if ((size) > sizeof(java_lang_Object)) __asan_poison_memory_region((char *) (object) + sizeof(java_lang_Object), (size) - sizeof(java_lang_Object))
+#define ALLOW(object, size) __asan_unpoison_memory_region((void *) (object), size)
+#define UNCHECKED __attribute__((no_sanitize_address))
+#else
+#define FORBID(object, size)
+#define ALLOW(object, size)
+#define UNCHECKED
+#endif
 
 struct Pool {
     std::mutex lock;
@@ -35,7 +47,7 @@ static std::mutex largeLock;
 static std::vector<Large> largeObjects;
 static std::unordered_set<uintptr_t> *blockSet; // Written under blockLock, read while everything is stopped
 static std::mutex blockLock;
-static std::unordered_set<jobject> *largeSet;   // Built for each collection
+static std::vector<jobject> largeSorted; // Filled for each collection. Always has room for all, because a collection may come when memory is full
 static std::atomic_int64_t handedOut, heapUsage;
 static std::mutex finalizeLock;
 static std::vector<jobject> finalizable, finalizeQueue; // Objects with a Java finalizer; those waiting for it are kept alive
@@ -43,6 +55,8 @@ static std::vector<jweak> weaks;
 static std::vector<jobject> deepMarkedObjects;
 static jint currentMark;
 static bool sweepingLarge;
+extern int collections;
+static void sweepLarge();
 
 /// Whether an object left from before the last collection can go. Negative marks are kept objects.
 static bool isDead(jobject object) {
@@ -65,13 +79,33 @@ static int64_t sweepBlock(Block *block, void *&list) {
             object->clazz = 0;
         }
         object->vtable = (intptr_t) list;
+        FORBID(object, (size_t) size);
         list = object;
         gained += size;
     }
     return gained;
 }
 
-static void refill(jcontext ctx, size_t kind) {
+/// Memory for a block, zeroed, or null. Blocks are cut from pieces of 4 MB: asked for one by one, each would cost twice
+/// its size, because the allocator cannot put two of them next to each other. That once used up the console's memory.
+static Block *newBlock() {
+    static std::mutex lock;
+    static char *piece;
+    static size_t left;
+    std::lock_guard guard(lock);
+    if (left == 0) {
+        for (left = 64; left > 0; left /= 4) if ((piece = (char *) aligned_alloc(BLOCK, left * BLOCK))) break;
+        if (left == 0) return nullptr;
+    }
+    left--;
+    auto block = piece;
+    piece += BLOCK;
+    memset(block, 0, BLOCK);
+    return (Block *) block;
+}
+
+/// False if there is no memory left.
+static bool refill(jcontext ctx, size_t kind) {
     auto &pool = pools[kind];
     void *list = nullptr;
     std::lock_guard guard(pool.lock);
@@ -82,9 +116,8 @@ static void refill(jcontext ctx, size_t kind) {
         if (gained >= (int64_t) BLOCK / 8) break;
     }
     if (!list) {
-        auto block = (Block *) aligned_alloc(BLOCK, BLOCK);
-        if (!block) throw std::bad_alloc();
-        memset((void *) block, 0, BLOCK);
+        auto block = newBlock();
+        if (!block) return false;
         block->kind = (int) kind;
         block->count = (int) ((BLOCK - 64) / (kind * UNIT));
         handedOut += sweepBlock(block, list);
@@ -96,6 +129,40 @@ static void refill(jcontext ctx, size_t kind) {
         blockSet->insert((uintptr_t) block / BLOCK);
     }
     ctx->freeSlots[kind] = list;
+    return true;
+}
+
+extern "C++" void note(const char *format, ...);
+
+static std::atomic<void *> reserve; // Given back when memory is full, so that the collection itself has some to work with
+
+static bool freeReserve() {
+    void *kept = reserve.exchange(nullptr);
+    free(kept);
+    return kept;
+}
+
+static void fillReserve() {
+    if (!reserve) reserve = malloc(32 << 20);
+}
+
+/// The last way out when memory is full: collects and gives back at once.
+static void makeRoom(jcontext ctx) {
+    note("memory full: %ld MB in use", (long) (heapUsage >> 20));
+    freeReserve();
+    runGC(ctx);
+    sweepLarge();
+}
+
+/// Lets the native parts survive full memory: frees the reserve and has the next allocation collect.
+static void memoryFull() {
+    if (!freeReserve()) throw std::bad_alloc();
+    handedOut = GC_TRIGGER + 1;
+}
+
+void keepReserve() {
+    fillReserve();
+    std::set_new_handler(memoryFull);
 }
 
 static jobject gcAllocObject(jcontext ctx, jclass clazz, int64_t size, int mark) {
@@ -104,16 +171,19 @@ static jobject gcAllocObject(jcontext ctx, jclass clazz, int64_t size, int mark)
     jobject object;
     size_t kind = (size + UNIT - 1) / UNIT;
     if (kind < KINDS) CPP_LIKELY {
-        if (!ctx->freeSlots[kind]) CPP_UNLIKELY
-            refill(ctx, kind);
+        if (!ctx->freeSlots[kind] && !refill(ctx, kind)) CPP_UNLIKELY {
+            makeRoom(ctx);
+            if (!refill(ctx, kind)) constructAndThrow<&class_java_lang_OutOfMemoryError, init_java_lang_OutOfMemoryError>(ctx);
+        }
         object = (jobject) ctx->freeSlots[kind];
         ctx->freeSlots[kind] = (void *) object->vtable;
+        ALLOW(object, kind * UNIT);
         memset((void *) object, 0, kind * UNIT);
     } else {
         // Extra room so that vector code may read a little past the end
         object = (jobject) calloc(1, size + 32);
         if (!object) {
-            runGC(ctx);
+            makeRoom(ctx);
             object = (jobject) calloc(1, size + 32);
         }
         if (!object) constructAndThrow<&class_java_lang_OutOfMemoryError, init_java_lang_OutOfMemoryError>(ctx);
@@ -121,6 +191,7 @@ static jobject gcAllocObject(jcontext ctx, jclass clazz, int64_t size, int mark)
         heapUsage += size;
         std::lock_guard guard(largeLock);
         largeObjects.push_back({ object, size });
+        if (largeSorted.capacity() < largeObjects.size()) largeSorted.reserve(largeObjects.capacity());
     }
     object->vtable = (intptr_t) clazz->classVtable;
     // What is made while old slots are still being swept must not look dead
@@ -230,7 +301,7 @@ static bool isObject(jobject object) {
         size_t offset = address % BLOCK, size = block->kind * UNIT;
         return offset >= 64 && (offset - 64) % size == 0 && (offset - 64) / size < (size_t) block->count && object->clazz;
     }
-    return largeSet->contains(object);
+    return std::binary_search(largeSorted.begin(), largeSorted.end(), object);
 }
 
 /// Takes back what the last collection left. Everything must be done before marks change their meaning.
@@ -251,6 +322,7 @@ static void sweepLarge() {
         heapUsage -= large.size;
         free((void *) large.object);
     }
+    if (collections > 0) fillReserve();
 }
 
 static void sweepAll() {
@@ -305,7 +377,7 @@ float lastPause; // Of the latest collection, in milliseconds
 int collections;
 
 /// Runs the garbage collector
-void runGC(jcontext ctx) {
+UNCHECKED void runGC(jcontext ctx) {
     static std::mutex collecting;
     if (!collecting.try_lock()) {
         // Another thread is at it: wait for it instead of allocating on
@@ -350,10 +422,9 @@ void runGC(jcontext ctx) {
         for (auto &large : largeObjects)
             if (large.object->gcMark > GC_MARK_START) large.object->gcMark = GC_MARK_START;
     }
-    std::unordered_set<jobject> large;
-    large.reserve(largeObjects.size() * 2);
-    for (auto &entry : largeObjects) large.insert(entry.object);
-    largeSet = &large;
+    largeSorted.clear();
+    for (auto &entry : largeObjects) largeSorted.push_back(entry.object);
+    std::sort(largeSorted.begin(), largeSorted.end());
 
     if (rootObjects)
         for (auto object : *rootObjects) mark(object, GC_DEPTH_ALWAYS);
@@ -393,7 +464,6 @@ void runGC(jcontext ctx) {
     for (size_t i = waiting; i < finalizeQueue.size(); i++) mark(finalizeQueue[i], 0);
     markDeep();
 
-    largeSet = nullptr;
     sweepingLarge = true;
     for (auto &pool : pools) pool.next = 0;
     handedOut = 0;

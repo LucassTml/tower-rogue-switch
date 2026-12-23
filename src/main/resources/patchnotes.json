@@ -1,5 +1,37 @@
 [
  {
+  "version": "3.2.12",
+  "date": "2026-12-23",
+  "title": {
+   "en": "Room to breathe",
+   "pt": "Espaço para respirar"
+  },
+  "sections": [
+   {
+    "kind": "fix",
+    "en": [
+     "Long and crowded battles, boss battles above all, could use up the console's memory and end the game with an error. The game now needs far less of it, and makes room by itself if it ever runs out.",
+     "The map was painted again each time it opened, which froze the game for about half a second. It is now painted once per act, ahead of time."
+    ],
+    "pt": [
+     "Batalhas longas e cheias, principalmente contra chefes, podiam acabar com a memória do console e fechar o jogo com um erro. Agora o jogo precisa de muito menos, e abre espaço sozinho se ela acabar.",
+     "O mapa era pintado de novo toda vez que abria, o que travava o jogo por cerca de meio segundo. Agora ele é pintado uma vez por ato, com antecedência."
+    ]
+   },
+   {
+    "kind": "change",
+    "en": [
+     "Choosing a hero, the Summoning, events and the map open faster and draw with less work.",
+     "The logs of the last five starts are kept, and a crash or freeze writes down what the game was doing."
+    ],
+    "pt": [
+     "A escolha de herói, a Invocação, os eventos e o mapa abrem mais rápido e gastam menos para desenhar.",
+     "Os registros das últimas cinco vezes que o jogo abriu ficam guardados, e um erro ou travamento anota o que o jogo estava fazendo."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.11",
   "date": "2026-12-23",
   "title": {

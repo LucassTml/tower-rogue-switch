@@ -38,6 +38,7 @@ public final class StressTest {
             intro(app, input, intro, screen);
             return 0;
         }
+        if (what.startsWith("boss")) return bosses(content, intro, screen, frames, Integer.parseInt(what.substring(4)));
         for (String[] s : SCENES) {
             if (!what.equals("battles") && !what.equals(s[0])) continue;
             IntroScreen.Clip c = intro.epic(s[0], s[1], 3, 60000, true);
@@ -64,6 +65,47 @@ public final class StressTest {
             c.dispose();
         }
         return 0;
+    }
+
+    /** Every boss of one area, drawn from its entrance through all its phases to the reward screen: {@code --stress boss0}. */
+    private static int bosses(Content content, IntroScreen intro, BufferedImage screen, int frames, int area) {
+        String[] heroes = {"cog", "pyra", "nyx", "bram", "tilda", "mortis", "morrow", "jack"};
+        if (area >= content.acts().size()) {
+            System.out.println("no such area");
+            return 0;
+        }
+        var act = content.acts().get(area);
+        int bad = 0;
+        for (int k = 0; k < act.bosses().size(); k++) {
+            IntroScreen.Clip c = intro.bossBattle(act, k, heroes[(area * 3 + k) % heroes.length]);
+            while (!c.ready && !c.failed) c.prep();
+            int seen = 0, most = 0, hurt = 0, after = 0;
+            Throwable problem = null;
+            try {
+                for (int i = 0; i < frames && !c.failed && after < 90; i++) {
+                    if (i % 90 == 89) c.horde();
+                    boolean boss = false;
+                    for (var e : c.battle.enemies()) boss |= e.alive && e.def.boss();
+                    if (boss && ++seen % 100 == 0) c.filmFrame(Math.max(0, 85 - 15 * hurt++ % 90));
+                    if (c.battle.state() == io.github.lucasstml.towerrogue.battle.Battle.State.WON) after++;
+                    most = Math.max(most, c.battle.enemies().size());
+                    for (int n = 0; n < 3; n++) c.shot.tick(after == 0 ? c.bot : null);
+                    Graphics2D g = screen.createGraphics();
+                    GameApp.applyHints(g);
+                    c.shot.render(g, 1 / 60.0);
+                    g.dispose();
+                }
+            } catch (Throwable t) {
+                problem = t;
+            }
+            boolean ok = !c.failed && problem == null;
+            if (!ok) bad++;
+            System.out.println(act.id() + " " + act.bosses().get(k) + (ok ? " ok" : " FAILED") + " boss seen " + seen + " pictures, most enemies " + most
+                    + ", " + (c.battle == null ? "no battle" : c.battle.state()) + ", then " + c.shot.screen().getClass().getSimpleName());
+            if (problem != null) problem.printStackTrace();
+            c.dispose();
+        }
+        return bad;
     }
 
     private static void intro(App app, Input input, IntroScreen intro, BufferedImage screen) {

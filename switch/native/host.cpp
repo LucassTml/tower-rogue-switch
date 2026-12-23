@@ -16,10 +16,10 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <unistd.h>
 
 #ifdef __SWITCH__
 #include <switch.h>
-#include <unistd.h>
 static PadState pad;
 void atomicFlush(FILE *f);
 static const char *TRYING = "sdmc:/switch/TwiceCursed/screen.try";
@@ -88,6 +88,8 @@ struct Heat {
 };
 
 extern std::atomic_int soundGaps;
+extern "C" int64_t getHeapUsage();
+static char *bottom = (char *) sbrk(0); // Where the memory for everything starts
 
 /// Keeps 60 pictures a second with as little power as possible. The processor runs at its normal 1020 MHz; the console's
 /// 1785 MHz mode is meant for loading, warms it up, and every change of speed costs a picture. So it is only for loading
@@ -102,7 +104,6 @@ struct Pace {
     int frames = 0, late = 0, boosted = 0, seen = 0, gaps = 0;
     double sum = 0, worst = 0, time = 0;
     Heat heat;
-    std::string lines; // Written when a screen changes: the SD card would hold up the game
 
     static double ms(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
 
@@ -155,21 +156,17 @@ struct Pace {
             needed = false;
             clock(false);
         }
-        char s[240];
-        snprintf(s, sizeof(s), "speed: %.1f pictures/s, work %.1f ms (worst %.0f), late %d of %d, fast clock %d%%, %d clean-ups (last %.0f ms), %d sound gaps, chip %.0f C, fan %.0f%%\n",
-                frames * 1000 / time, sum / frames, worst, late, frames, boosted * 100 / frames, collections - seen, lastPause, soundGaps - gaps, heat.chip, heat.fan * 100);
+        char s[300];
+        snprintf(s, sizeof(s), "speed: %.1f pictures/s, work %.1f ms (worst %.0f), late %d of %d, fast clock %d%%, %d clean-ups (last %.0f ms), %d sound gaps, chip %.0f C, fan %.0f%%, memory %ld MB of objects, %ld MB taken",
+                frames * 1000 / time, sum / frames, worst, late, frames, boosted * 100 / frames, collections - seen, lastPause, soundGaps - gaps, heat.chip, heat.fan * 100, (long) (getHeapUsage() >> 20), (long) (((char *) sbrk(0) - bottom) >> 20));
         seen = collections, gaps = soundGaps;
-        if (lines.size() < 20000) lines += s;
+        noteLater(s);
         frames = late = boosted = 0;
         sum = worst = time = 0;
     }
 
     void report() {
         sumUp();
-        if (lines.empty()) return;
-        lines.pop_back();
-        note("\n%s", lines.c_str());
-        lines.clear();
     }
 };
 
@@ -179,6 +176,7 @@ extern "C" {
 
 jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jcontext ctx, jint w, jint h) {
     note("game data loaded");
+    watchStart();
 #ifdef __SWITCH__
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
@@ -327,6 +325,10 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
     static int shown;
     if (shown < 1000 && ++shown == 1) note("first picture shown");
     if (shown == 10 && direct) unlink(TRYING);
+#endif
+    picturesShown++;
+#ifndef __SWITCH__
+    if (getenv("HANG") && picturesShown == atoi(getenv("HANG"))) std::this_thread::sleep_for(std::chrono::seconds(3)); // To test watch.cpp
 #endif
     pace.shown(extra);
 }

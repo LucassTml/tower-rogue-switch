@@ -969,6 +969,39 @@ public final class IntroScreen implements Screen {
         return c;
     }
 
+    /** For StressTest: the boss battle of an area, with everything built and nothing lost. */
+    Clip bossBattle(ActDef def, int boss, String hero) {
+        return new Clip() {
+            @Override
+            void make() throws Exception {
+                int act = Math.min(4, def.act());
+                shot = battle(def.id(), act, hero, EncounterKind.BOSS, true, true, 2);
+                shot.run().state().stats.set("dev.boss." + act, boss + 1);
+            }
+
+            @Override
+            boolean warm() {
+                battle = battleOf();
+                bot = new AutoPlayer(battle);
+                battle.addMana(60000);
+                battle.mods().bossFormChance = 1;
+                dev(battle, "invulnerable", "", 0);
+                return true;
+            }
+
+            /** Skips to the last wave, where the boss comes. */
+            @Override
+            void horde() {
+                if (battle.wavesStarted() < battle.totalWaves()) dev(battle, "clear", "", 0);
+            }
+
+            @Override
+            void filmFrame(int percent) {
+                for (Enemy e : battle.enemies()) if (e.alive && e.def.boss()) dev(battle, "enemyHp", String.valueOf(e.id), percent);
+            }
+        };
+    }
+
     /** A boss walks in: the game's own versus card slams down. */
     private Clip bossEntrance(String biome, String hero) {
         ActDef def = content.biome(biome);

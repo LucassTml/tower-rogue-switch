@@ -240,6 +240,7 @@ public final class App {
             toMainMenu();
             return;
         }
+        io.github.lucasstml.towerrogue.ui.screens.RunMapScreen.prepare(this);
         run.gained().clear(); // only what is gained on the screen itself gets the pickup moment
         Screen next = switch (run.state().phase) {
             case LOADOUT -> new LoadoutScreen(this);

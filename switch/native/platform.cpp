@@ -41,6 +41,30 @@ extern "C" {
 alignas(16) u8 __nx_exception_stack[0x10000];
 u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);
 
+/// Its own file and no stdio: the crash may have happened inside of it.
+static void writeCrash(const char *s, int n) {
+    FsFileSystem *sd = fsdevGetDeviceFileSystem("sdmc");
+    FsFile f;
+    const char *path = "/switch/TwiceCursed/crash.txt";
+    if (sd) {
+        fsFsDeleteFile(sd, path);
+        if (R_SUCCEEDED(fsFsCreateFile(sd, path, n, 0)) && R_SUCCEEDED(fsFsOpenFile(sd, path, FsOpenMode_Write, &f))) {
+            fsFileWrite(&f, 0, s, n, FsWriteOption_Flush);
+            fsFileClose(&f);
+            fsFsCommit(sd);
+        }
+    }
+}
+
+/// The console's library ends the program with this when something it needs fails, without a word.
+void NORETURN __real_diagAbortWithResult(Result r);
+void NORETURN __wrap_diagAbortWithResult(Result r) {
+    static char text[6000];
+    describeThreads(text, sizeof(text));
+    note("the system library gave up: %x\n%s", r, text);
+    __real_diagAbortWithResult(r);
+}
+
 void __libnx_exception_handler(ThreadExceptionDump *d) {
     MemoryInfo code{};
     u32 ignored;
@@ -59,17 +83,12 @@ void __libnx_exception_handler(ThreadExceptionDump *d) {
     }
     n += snprintf(s + n, sizeof(s) - n, "\nregisters:");
     for (int i = 0; i < 29; i++) n += snprintf(s + n, sizeof(s) - n, " %lx", d->cpu_gprs[i].x);
-    // Its own file and no stdio: the crash may have happened inside of it
-    FsFileSystem *sd = fsdevGetDeviceFileSystem("sdmc");
-    FsFile f;
-    const char *path = "/switch/TwiceCursed/crash.txt";
-    if (sd) {
-        fsFsDeleteFile(sd, path);
-        if (R_SUCCEEDED(fsFsCreateFile(sd, path, n, 0)) && R_SUCCEEDED(fsFsOpenFile(sd, path, FsOpenMode_Write, &f))) {
-            fsFileWrite(&f, 0, s, n, FsWriteOption_Flush);
-            fsFileClose(&f);
-        }
-    }
+    writeCrash(s, n);
+    // Again with the Java methods: looking at them may fail as well, and then the first report stays
+    static char all[8192];
+    n = snprintf(all, sizeof(all), "%s\n", s);
+    n += describeThreads(all + n, (int) sizeof(all) - n);
+    writeCrash(all, n);
     svcReturnFromException(MAKERESULT(Module_Libnx, LibnxError_ShouldNotHappen));
 }
 
@@ -129,6 +148,13 @@ void note(const char *format, ...) {
     fflush(stdout);
     fflush(stderr);
     fsync(fileno(stderr));
+#else
+    if (!getenv("NOTES")) return;
+    va_list args;
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
 #endif
 }
 
@@ -319,7 +345,7 @@ extern "C" int64_t memoryBetweenCollections() {
 #ifdef __SWITCH__
     u64 total = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
-    return total > (u64(2500) << 20) ? int64_t(1300) << 20 : total > (u64(1200) << 20) ? int64_t(640) << 20 : int64_t(160) << 20;
+    return total > (u64(2500) << 20) ? int64_t(700) << 20 : total > (u64(1200) << 20) ? int64_t(320) << 20 : int64_t(128) << 20;
 #else
     return 0;
 #endif

@@ -25,6 +25,7 @@ import io.github.lucasstml.towerrogue.ui.pixel.Strip;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -37,7 +38,7 @@ public final class RunMapScreen implements Screen {
 
     private final App app;
     private final RunController run;
-    private final PixelBuffer land = new PixelBuffer(W - 2 * IN, H - 2 * IN);
+    private final Land land;
     private double time;
     private boolean menuOpen;
     private boolean confirmAbandon;
@@ -55,7 +56,7 @@ public final class RunMapScreen implements Screen {
         this.run = app.run();
         this.back = back;
         this.views = back == null ? new RunMenu(app) : null;
-        paintLand();
+        this.land = land(app);
     }
 
     @Override
@@ -64,13 +65,21 @@ public final class RunMapScreen implements Screen {
     }
 
     private double nx(RunMap.Node n) {
+        return nx(run, n);
+    }
+
+    private double ny(RunMap.Node n) {
+        return ny(run, n);
+    }
+
+    private static double nx(RunController run, RunMap.Node n) {
         if (n.type == NodeType.BOSS) return CX;
         int width = run.map().width();
         double column = Math.min(COL_W, COL_W * 4 / (width - 1));
         return CX + (n.col - (width - 1) / 2.0) * column + n.jitterX * column * 0.45;
     }
 
-    private double ny(RunMap.Node n) {
+    private static double ny(RunController run, RunMap.Node n) {
         if (n.type == NodeType.BOSS) return BOSS_Y;
         int last = Math.max(1, run.map().floors() - 1);
         return BOTTOM - n.floor * (BOTTOM - TOP) / last + n.jitterY * 26;
@@ -84,7 +93,7 @@ public final class RunMapScreen implements Screen {
         Widgets.background(g, time, Theme.rgb(act.theme().accent()));
         Draw.panel(g, X, Y, W, H);
         Widgets.rect(g, X + IN - 2, Y + IN - 2, W - 2 * IN + 4, H - 2 * IN + 4, INK);
-        g.drawImage(land.image(), X + IN, Y + IN, null);
+        g.drawImage(land.picture(), X + IN, Y + IN, null);
 
         ui.setBlocked(menuOpen);
         Widgets.runHud(g, ui, app, "Act " + s.act + ": " + act.name());
@@ -105,77 +114,162 @@ public final class RunMapScreen implements Screen {
 
     // ================================================================== landscape
 
+    private static Land current;
+
+    /**
+     * The landscape of the current act. It stays the same for the whole act and takes long to paint, which froze the game
+     * each time the map opened: so it is painted once, in the background, as soon as the act is known.
+     */
+    private static Land land(App app) {
+        RunController run = app.run();
+        if (current == null || !current.fits(run)) {
+            current = new Land(app);
+            Thread t = new Thread(current, "land");
+            t.setDaemon(true);
+            t.start();
+        }
+        return current;
+    }
+
+    /** What every screen has behind it. */
+    public static void backdrop() {
+        Widgets.backdrop();
+    }
+
+    /** For any screen of a run: the map is probably next. */
+    public static void prepare(App app) {
+        if (app.run().map() != null) land(app);
+    }
+
     /** Darkened biome ground with trails worn along every edge of the graph and some scenery off the trails. */
-    private void paintLand() {
-        PixelBuffer b = land;
-        List<Strip> tiles = GroundPainter.sample(run.biome());
-        Strip ground = tiles.get(0), path = tiles.get(1);
-        Random rnd = new Random(run.state().seed * 31 + run.state().act);
-        int plain = Math.max(1, ground.frames / 2);
-        for (int y = 0; y < b.h; y += 60) {
-            for (int x = 0; x < b.w; x += 60) b.blit(ground, rnd.nextInt(10) == 0 ? rnd.nextInt(ground.frames) : rnd.nextInt(plain), x, y, 2, false, 0, 0, 256);
-        }
-        b.veil(INK, 118);
+    private static final class Land implements Runnable {
+        private final RunMap map;
+        private final ActDef biome;
+        private final String boss;
+        private final long seed;
+        private final int act, accent;
+        private final List<double[]> edges = new ArrayList<>();
+        private BufferedImage picture;
+        private Throwable problem;
 
-        List<double[]> edges = new ArrayList<>();
-        for (RunMap.Node n : run.map().nodes()) {
-            for (int id : n.next) {
-                RunMap.Node m = run.map().node(id);
-                edges.add(new double[]{(nx(n) - X - IN) / 2, (ny(n) - Y - IN) / 2, (nx(m) - X - IN) / 2, (ny(m) - Y - IN) / 2});
-            }
-        }
-        double[] near = new double[b.w / 2 * (b.h / 2)];
-        for (int y = 0; y < b.h / 2; y++) {
-            for (int x = 0; x < b.w / 2; x++) {
-                double best = 1e9;
-                // a slow wobble keeps the trails from looking ruled
-                double px = x + Math.sin(y * 0.16) * 1.6, py = y + Math.sin(x * 0.13) * 1.6;
-                for (double[] e : edges) {
-                    if (py < e[3] - 12 || py > e[1] + 12) continue;
-                    double vx = e[2] - e[0], vy = e[3] - e[1];
-                    double t = Math.max(0, Math.min(1, ((px - e[0]) * vx + (py - e[1]) * vy) / (vx * vx + vy * vy)));
-                    best = Math.min(best, Math.hypot(px - e[0] - vx * t, py - e[1] - vy * t));
-                }
-                best += ((x * 7 + y * 13) % 5 - 2) * 0.22;
-                near[y * (b.w / 2) + x] = best;
-                if (best < 4) {
-                    int c = path.argb(x / 30 * 7 + y / 30 * 3, x % 30, y % 30) & 0xFFFFFF;
-                    b.rect(x * 2, y * 2, 2, 2, PixelBuffer.mix(c, INK, best < 3 ? 50 : 110), 256);
-                } else if (best < 5.2) {
-                    b.rect(x * 2, y * 2, 2, 2, INK, 130);
+        /** Notes everything the painting needs, because the run goes on meanwhile. */
+        Land(App app) {
+            RunController run = app.run();
+            map = run.map();
+            biome = run.biome();
+            boss = run.bossId();
+            seed = run.state().seed;
+            act = run.state().act;
+            accent = app.content.enemy(boss).color();
+            for (RunMap.Node n : run.map().nodes()) {
+                for (int id : n.next) {
+                    RunMap.Node m = run.map().node(id);
+                    double ax = (nx(run, n) - X - IN) / 2, bx = (nx(run, m) - X - IN) / 2;
+                    edges.add(new double[]{ax, (ny(run, n) - Y - IN) / 2, bx, (ny(run, m) - Y - IN) / 2, Math.min(ax, bx), Math.max(ax, bx)});
                 }
             }
         }
 
-        Strip props = Strip.load("tiles/" + run.biome().id() + "_props", 30);
-        if (props != null) {
-            for (int tries = 0, placed = 0; tries < 400 && placed < 26; tries++) {
-                int x = rnd.nextInt(b.w / 2 - 30), y = rnd.nextInt(b.h / 2 - 30);
-                double free = 1e9;
-                for (int k = 0; k < 9; k++) free = Math.min(free, near[Math.min(near.length - 1, (y + 4 + k / 3 * 11) * (b.w / 2) + x + 4 + k % 3 * 11)]);
-                if (free < 11 || y < 84 && Math.abs(x + 15 - b.w / 4) < 60) continue;
-                b.ellipse(x * 2 + 30, y * 2 + 50, 22, 7, INK, 90, false);
-                b.blit(props, rnd.nextInt(props.frames), x * 2, y * 2, 2, rnd.nextBoolean(), INK, 84, 256);
-                for (int j = Math.max(0, y - 10); j < Math.min(b.h / 2, y + 36); j++) {
-                    for (int i = Math.max(0, x - 10); i < Math.min(b.w / 2, x + 36); i++) near[j * (b.w / 2) + i] = 0;
+        boolean fits(RunController run) {
+            return map == run.map() && biome == run.biome() && seed == run.state().seed && act == run.state().act && boss.equals(run.bossId());
+        }
+
+        @Override
+        public void run() {
+            BufferedImage done = null;
+            Throwable failed = null;
+            try {
+                PixelBuffer b = new PixelBuffer(W - 2 * IN, H - 2 * IN);
+                paint(b);
+                done = b.image();
+            } catch (Throwable t) {
+                failed = t;
+            }
+            synchronized (this) {
+                picture = done;
+                problem = failed;
+                notifyAll();
+            }
+        }
+
+        /** Waits if it is not ready yet. */
+        synchronized BufferedImage picture() {
+            while (picture == null && problem == null) {
+                try {
+                    wait();
+                } catch (InterruptedException e) {
+                    problem = e;
                 }
-                placed++;
             }
+            if (picture == null) throw new IllegalStateException("The map could not be painted", problem);
+            return picture;
         }
-        // the boss casts its gloom over the top of the map
-        int accent = app.content.enemy(run.bossId()).color();
-        for (int y = 0; y < 200; y += 2) {
-            for (int x = 0; x < b.w; x += 2) {
-                double d = Math.hypot((x - b.w / 2.0) / 1.7, y - (BOSS_Y - Y - IN)) / 120;
-                if (d < 1) b.rect(x, y, 2, 2, PixelBuffer.mix(accent, INK, 150), (int) (170 * (1 - d)) + ((x + y) / 2 % 2) * 8);
+
+        private void paint(PixelBuffer b) {
+            List<Strip> tiles = GroundPainter.sample(biome);
+            Strip ground = tiles.get(0), path = tiles.get(1);
+            Random rnd = new Random(seed * 31 + act);
+            int plain = Math.max(1, ground.frames / 2);
+            for (int y = 0; y < b.h; y += 60) {
+                for (int x = 0; x < b.w; x += 60) b.blit(ground, rnd.nextInt(10) == 0 ? rnd.nextInt(ground.frames) : rnd.nextInt(plain), x, y, 2, false, 0, 0, 256);
             }
-        }
-        for (int i = 0; i < 6; i++) {
-            int a = 120 - i * 20, d = i * 8;
-            b.rect(0, d, b.w, 8, INK, a);
-            b.rect(0, b.h - d - 8, b.w, 8, INK, a);
-            b.rect(d, 0, 8, b.h, INK, a);
-            b.rect(b.w - d - 8, 0, 8, b.h, INK, a);
+            b.veil(INK, 118);
+
+            double[] near = new double[b.w / 2 * (b.h / 2)];
+            for (int y = 0; y < b.h / 2; y++) {
+                double sway = Math.sin(y * 0.16) * 1.6;
+                for (int x = 0; x < b.w / 2; x++) {
+                    double best = 1e9;
+                    // a slow wobble keeps the trails from looking ruled
+                    double px = x + sway, py = y + Math.sin(x * 0.13) * 1.6;
+                    for (double[] e : edges) {
+                        // Farther than 12 is far enough for everything below
+                        if (py < e[3] - 12 || py > e[1] + 12 || px < e[4] - 12 || px > e[5] + 12) continue;
+                        double vx = e[2] - e[0], vy = e[3] - e[1];
+                        double t = Math.max(0, Math.min(1, ((px - e[0]) * vx + (py - e[1]) * vy) / (vx * vx + vy * vy)));
+                        double dx = px - e[0] - vx * t, dy = py - e[1] - vy * t;
+                        best = Math.min(best, dx * dx + dy * dy);
+                    }
+                    best = Math.sqrt(best) + ((x * 7 + y * 13) % 5 - 2) * 0.22;
+                    near[y * (b.w / 2) + x] = best;
+                    if (best < 4) {
+                        int c = path.argb(x / 30 * 7 + y / 30 * 3, x % 30, y % 30) & 0xFFFFFF;
+                        b.rect(x * 2, y * 2, 2, 2, PixelBuffer.mix(c, INK, best < 3 ? 50 : 110), 256);
+                    } else if (best < 5.2) {
+                        b.rect(x * 2, y * 2, 2, 2, INK, 130);
+                    }
+                }
+            }
+
+            Strip props = Strip.load("tiles/" + biome.id() + "_props", 30);
+            if (props != null) {
+                for (int tries = 0, placed = 0; tries < 400 && placed < 26; tries++) {
+                    int x = rnd.nextInt(b.w / 2 - 30), y = rnd.nextInt(b.h / 2 - 30);
+                    double free = 1e9;
+                    for (int k = 0; k < 9; k++) free = Math.min(free, near[Math.min(near.length - 1, (y + 4 + k / 3 * 11) * (b.w / 2) + x + 4 + k % 3 * 11)]);
+                    if (free < 11 || y < 84 && Math.abs(x + 15 - b.w / 4) < 60) continue;
+                    b.ellipse(x * 2 + 30, y * 2 + 50, 22, 7, INK, 90, false);
+                    b.blit(props, rnd.nextInt(props.frames), x * 2, y * 2, 2, rnd.nextBoolean(), INK, 84, 256);
+                    for (int j = Math.max(0, y - 10); j < Math.min(b.h / 2, y + 36); j++) {
+                        for (int i = Math.max(0, x - 10); i < Math.min(b.w / 2, x + 36); i++) near[j * (b.w / 2) + i] = 0;
+                    }
+                    placed++;
+                }
+            }
+            // the boss casts its gloom over the top of the map
+            for (int y = 0; y < 200; y += 2) {
+                for (int x = 0; x < b.w; x += 2) {
+                    double d = Math.hypot((x - b.w / 2.0) / 1.7, y - (BOSS_Y - Y - IN)) / 120;
+                    if (d < 1) b.rect(x, y, 2, 2, PixelBuffer.mix(accent, INK, 150), (int) (170 * (1 - d)) + ((x + y) / 2 % 2) * 8);
+                }
+            }
+            for (int i = 0; i < 6; i++) {
+                int a = 120 - i * 20, d = i * 8;
+                b.rect(0, d, b.w, 8, INK, a);
+                b.rect(0, b.h - d - 8, b.w, 8, INK, a);
+                b.rect(d, 0, 8, b.h, INK, a);
+                b.rect(b.w - d - 8, 0, 8, b.h, INK, a);
+            }
         }
     }
 

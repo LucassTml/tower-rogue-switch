@@ -33,7 +33,7 @@ target_compile_options(TwiceCursed PRIVATE -w -fwrapv -fno-strict-aliasing -ffp-
 set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/gfx.cpp ${CMAKE_CURRENT_SOURCE_DIR}/pixels.cpp ${CMAKE_CURRENT_SOURCE_DIR}/film.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 target_link_options(TwiceCursed PRIVATE -Wl,--gc-sections)
 if(NINTENDO_SWITCH)
-    target_link_options(TwiceCursed PRIVATE -Wl,--wrap=__syscall_thread_create)
+    target_link_options(TwiceCursed PRIVATE -Wl,--wrap=__syscall_thread_create -Wl,--wrap=diagAbortWithResult)
     target_link_libraries(TwiceCursed PRIVATE -Wl,--start-group ${LIBS_LDFLAGS} nx -Wl,--end-group)
 else()
     find_package(Threads REQUIRED)
