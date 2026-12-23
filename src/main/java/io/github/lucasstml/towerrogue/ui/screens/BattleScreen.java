@@ -74,7 +74,7 @@ public final class BattleScreen implements Screen {
     private double prepTime;
     private boolean ended;
     private double endTimer;
-    private BufferedImage chrome;
+    private static BufferedImage chrome; // The same for every battle
     private String toast;
     private double toastTime;
 

@@ -60,7 +60,7 @@ public final class PixelBuffer {
 
     private static native void grey0(int[] data, int w, int h, int head, int amount);
 
-    private static native void collect0(int[] data, int w, int h, int head);
+    private static native void collect0(int[] data, int w, int h, int head, int[] onto, int off, int stride);
 
     private static native void finish0();
 
@@ -72,7 +72,23 @@ public final class PixelBuffer {
      */
     public void collect() {
         collecting = true;
-        collect0(data, w, h, head);
+        collect0(data, w, h, head, null, 0, w);
+    }
+
+    /**
+     * Like {@link #collect}, but {@link #land} puts the drawing straight onto the picture g draws on, with this
+     * canvas' top-left corner at (x, y): no copy in between. False, and nothing happens, where that cannot be done.
+     */
+    public boolean collectOnto(Graphics2D g, int x, int y) {
+        int off = g.window(x, y, w, h + head);
+        if (off < 0) return false;
+        collecting = true;
+        collect0(data, w, h, head, g.pixels(), off, g.stride());
+        return true;
+    }
+
+    public void land() {
+        finish();
     }
 
     private void finish() {

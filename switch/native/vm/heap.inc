@@ -414,8 +414,9 @@ void markDeepObject(jobject obj) {
 }
 
 /// Collects early if there is enough to gain: for moments in which nobody notices.
-void tidyHeap(jcontext ctx) {
-    if (handedOut.load(std::memory_order_relaxed) > GC_TIDY) runGC(ctx);
+void tidyHeap(jcontext ctx, bool visible) {
+    // In the middle of a battle a pause shows, so there only when one would come during the next waves anyway
+    if (handedOut.load(std::memory_order_relaxed) > (visible ? std::max(GC_TIDY, GC_TRIGGER / 5 * 3) : GC_TIDY)) runGC(ctx);
 }
 
 int64_t getHeapUsage() {

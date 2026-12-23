@@ -59,6 +59,23 @@ public final class Graphics2D extends Graphics {
     public void dispose() {
     }
 
+    // ---- for ui/pixel/PixelBuffer, which draws on the picture itself
+
+    /** Where a rectangle starts in {@link #pixels}, or -1 if it would not appear there exactly as it is. */
+    public int window(int x, int y, int w, int h) {
+        boolean plain = t[0] == 1 && t[1] == 0 && t[2] == 0 && t[3] == 1 && t[4] == 0 && t[5] == 0 && comp.alpha == 1 && opaque;
+        if (!plain || clip.mask != null || x < clip.r[0] || y < clip.r[1] || x + w > clip.r[2] || y + h > clip.r[3]) return -1;
+        return off + y * stride + x;
+    }
+
+    public int[] pixels() {
+        return d;
+    }
+
+    public int stride() {
+        return stride;
+    }
+
     // ---- state
 
     public void setColor(Color c) {

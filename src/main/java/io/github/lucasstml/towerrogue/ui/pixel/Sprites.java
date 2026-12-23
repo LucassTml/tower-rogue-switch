@@ -59,8 +59,10 @@ public final class Sprites {
 
     /** @param frameWidth frame width in art pixels, or 0 for square frames */
     public static Sprite get(String name, int frameWidth) {
-        if (CACHE.containsKey(name)) return CACHE.get(name);
-        Sprite s = null;
+        synchronized (CACHE) {
+            if (CACHE.containsKey(name)) return CACHE.get(name);
+        }
+        Sprite s = null; // Read outside the lock: the game never waits for the art being loaded ahead
         try (InputStream in = Sprites.class.getResourceAsStream("/sprites/" + name + ".png")) {
             if (in != null) {
                 BufferedImage raw = ImageIO.read(in);
@@ -74,7 +76,10 @@ public final class Sprites {
         } catch (IOException e) {
             System.err.println("Could not read sprite " + name + ": " + e.getMessage());
         }
-        CACHE.put(name, s);
+        synchronized (CACHE) {
+            if (CACHE.containsKey(name)) return CACHE.get(name);
+            CACHE.put(name, s);
+        }
         return s;
     }
 

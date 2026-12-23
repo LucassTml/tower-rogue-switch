@@ -37,6 +37,8 @@ The NSP is installed **once**. Updates replace the `.nro`, from inside the game.
 
 ## Updates and saves
 
-The game looks for new versions in **this** repository's releases and installs one only when you accept it. The download is checked before it replaces anything, the previous version stays as `TwiceCursed.nro.old`, and saves are backed up first. Everything is in `/switch/TwiceCursed/` on the SD card.
+The game looks for new versions in **this** repository's releases and installs one only when you accept it. The download is checked before it replaces anything, the previous version stays as `TwiceCursed.nro.old`, and saves are backed up first. Everything is in `/switch/TwiceCursed/` on the SD card. After installing, the game asks you to close it and open it again.
+
+If the screen ever stays black, close the game and hold **Minus** while it starts: it then shows its pictures through the graphics driver, as it did before 3.2.10.
 
 Building and releasing: [switch/README.md](switch/README.md).

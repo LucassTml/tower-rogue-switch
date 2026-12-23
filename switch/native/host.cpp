@@ -3,10 +3,15 @@
 #include "javax/sound/sampled/SourceDataLine.h"
 #include "java/lang/String.h"
 #include "platform.h"
+#include "pool.h"
+#include "screen.h"
 
 #include <chrono>
 #include <SDL.h>
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <vector>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -14,12 +19,15 @@
 
 #ifdef __SWITCH__
 #include <switch.h>
+#include <unistd.h>
 static PadState pad;
+static const char *TRYING = "sdmc:/switch/TwiceCursed/screen.try";
 #endif
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
+static bool direct; // Pictures go through screen.cpp, not through SDL
 static SDL_AudioDeviceID audio;
 
 enum { A = 1, B = 2, X = 4, Y = 8, L = 16, R = 32, ZL = 64, ZR = 128, PLUS = 256, MINUS = 512, LEFT = 1024, UP = 2048, RIGHT = 4096, DOWN = 8192, STICK_L = 16384, STICK_R = 32768 };
@@ -31,6 +39,9 @@ static int scriptLeft;
 static float scripted[8];
 static int scriptButtons;
 static std::string shot;
+
+void pictureDone(double ms);
+void presentReport();
 
 int64_t scriptClock; // Scripts play as fast as they can, on a clock of 60 frames a second
 
@@ -55,16 +66,41 @@ static bool scriptStep(float *s, int &buttons) {
 extern float lastPause;
 extern int collections;
 
-/// Keeps 60 pictures a second with as little power as possible: the processor runs at its normal 1020 MHz and gets the
-/// console's 1785 MHz only while a picture takes too long. Also notes how it went, for the log.
+/// How warm the console is and how fast its fan turns, for the log and to know when not to ask for more speed.
+struct Heat {
+    float chip = 0, fan = -1;
+
+    void read() {
+#ifdef __SWITCH__
+        static bool tried, sensor, turning;
+        static TsSession session;
+        static FanController controller;
+        if (!tried) {
+            tried = true;
+            sensor = hosversionAtLeast(10, 0, 0) && R_SUCCEEDED(tsInitialize()) && R_SUCCEEDED(tsOpenSession(&session, TsDeviceCode_LocationExternal));
+            turning = R_SUCCEEDED(fanInitialize()) && R_SUCCEEDED(fanOpenController(&controller, 0x3D000001));
+        }
+        if (sensor && R_FAILED(tsSessionGetTemperature(&session, &chip))) chip = 0;
+        if (turning && R_FAILED(fanControllerGetRotationSpeedLevel(&controller, &fan))) fan = -1; // Only looks, never sets it
+#endif
+    }
+};
+
+extern std::atomic_int soundGaps;
+
+/// Keeps 60 pictures a second with as little power as possible. The processor runs at its normal 1020 MHz; the console's
+/// 1785 MHz mode is meant for loading, warms it up, and every change of speed costs a picture. So it is only for loading
+/// and for battles that really cannot keep up, and then until the screen changes. Also notes how it went, for the log.
 struct Pace {
     using Clock = std::chrono::steady_clock;
-    static constexpr double SPEEDUP = 1785.0 / 1020;
-    Clock::time_point start, uploading, last;
-    bool fast = true, counting = false;
-    int slow = 0, easy = 0, quiet = 180; // Quiet pictures before slowing down; more each time that proves wrong
-    int frames = 0, late = 0, boosted = 0, seen = 0;
-    double sum = 0, worst = 0, upload = 0, time = 0;
+    static constexpr double SPEEDUP = 1785.0 / 1020, TOO_MUCH = 14.5, HOT = 70;
+    Clock::time_point start, drawing, last;
+    bool fast = true, needed = false, counting = false;
+    int settling = 60; // Pictures until the speed of loading ends
+    double usual = 0; // Milliseconds of work for a picture lately
+    int frames = 0, late = 0, boosted = 0, seen = 0, gaps = 0;
+    double sum = 0, worst = 0, time = 0;
+    Heat heat;
     std::string lines; // Written when a screen changes: the SD card would hold up the game
 
     static double ms(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
@@ -72,8 +108,7 @@ struct Pace {
     void clock(bool on) {
         if (on == fast) return;
         fast = on;
-        if (on) quiet = std::min(quiet * 2, 3600);
-        slow = easy = 0;
+        usual *= on ? 1 / SPEEDUP : SPEEDUP;
 #ifdef __SWITCH__
         appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
 #endif
@@ -81,39 +116,51 @@ struct Pace {
 
     void begin() { start = Clock::now(); }
 
-    void drawn() { uploading = Clock::now(); }
+    void drawn() { drawing = Clock::now(); }
 
-    void shown() {
+    /// extra: work after drawing, in milliseconds.
+    void shown(double extra) {
         auto now = Clock::now();
-        double busy = ms(uploading - start), whole = ms(now - last);
+        double busy = ms(drawing - start) + extra, whole = ms(now - last);
         last = now;
         if (!counting) { // The first one includes loading
             counting = true;
+            usual = 0;
             return;
         }
-        if (fast) {
-            // Down again after some quiet seconds, if that leaves plenty of room at the lower speed
-            easy = busy * SPEEDUP < 9 ? easy + 1 : 0;
-            if (easy > quiet) clock(false);
-        } else {
-            // Up before pictures come late, not after
-            slow = busy > 10.5 ? slow + 2 : std::max(0, slow - 1);
-            if (slow >= 4 || busy > 14) clock(true);
+        usual += (std::min(busy, 40.0) - usual) * 0.05;
+        if (settling > 0) {
+            if (--settling == 0 && !needed) clock(false);
+        } else if (!fast && usual > TOO_MUCH && heat.chip < HOT) {
+            needed = true;
+            clock(true);
         }
-        frames++, sum += busy, time += whole, upload += ms(now - uploading), boosted += fast;
+        frames++, sum += busy, time += whole, boosted += fast;
         worst = std::max(worst, busy), late += whole > 20;
         if (frames == 600) sumUp();
     }
 
+    /// Another screen: starts over at the normal speed.
+    void changed() {
+        needed = false;
+        settling = 1;
+        counting = false;
+    }
+
     void sumUp() {
         if (!frames) return;
-        char s[200];
-        snprintf(s, sizeof(s), "speed: %.1f pictures/s, work %.1f ms (worst %.0f), late %d of %d, fast clock %d%%, %d clean-ups (last %.0f ms)\n",
-                frames * 1000 / time, sum / frames, worst, late, frames, boosted * 100 / frames, collections - seen, lastPause);
-        seen = collections;
+        heat.read();
+        if (fast && heat.chip >= HOT) {
+            needed = false;
+            clock(false);
+        }
+        char s[240];
+        snprintf(s, sizeof(s), "speed: %.1f pictures/s, work %.1f ms (worst %.0f), late %d of %d, fast clock %d%%, %d clean-ups (last %.0f ms), %d sound gaps, chip %.0f C, fan %.0f%%\n",
+                frames * 1000 / time, sum / frames, worst, late, frames, boosted * 100 / frames, collections - seen, lastPause, soundGaps - gaps, heat.chip, heat.fan * 100);
+        seen = collections, gaps = soundGaps;
         if (lines.size() < 20000) lines += s;
         frames = late = boosted = 0;
-        sum = worst = upload = time = 0;
+        sum = worst = time = 0;
     }
 
     void report() {
@@ -143,6 +190,23 @@ jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jconte
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     }
 #endif
+#ifdef __SWITCH__
+    // Should the plain way to the screen ever fail, the next start goes through SDL as before 3.2.10; so does holding Minus.
+    padUpdate(&pad);
+    bool failed = !access(TRYING, F_OK);
+    if (failed) note("the last start did not get to show pictures");
+    if (!failed && !(padGetButtons(&pad) & HidNpadButton_Minus)) {
+        if (FILE *f = fopen(TRYING, "w")) fclose(f);
+        direct = screenOpen(w, h);
+    }
+    if (!direct) unlink(TRYING);
+#else
+    direct = screenOpen(w, h);
+#endif
+    note("direct to the screen: %d", direct);
+#ifdef __SWITCH__
+    if (direct) return true;
+#endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO)) return false;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     note("video ready");
@@ -165,7 +229,7 @@ jint SM_io_github_lucasstml_towerrogue_ui_Console_poll_Array1_float_R_int(jconte
     int buttons = 0;
     SDL_Event event;
     bool quit = false;
-    while (SDL_PollEvent(&event)) if (event.type == SDL_QUIT) quit = true;
+    if (window) while (SDL_PollEvent(&event)) if (event.type == SDL_QUIT) quit = true;
 #ifdef __SWITCH__
     if (!appletMainLoop()) return -1;
     padUpdate(&pad);
@@ -211,6 +275,7 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
         timespec t{};
         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
         double at = (double) t.tv_sec * 1e3 + (double) t.tv_nsec / 1e6;
+        if (before > 0) pictureDone(at - before);
         if (before > 0) sum += at - before, worst = std::max(worst, at - before);
         before = at;
         if (before > 0 && getenv("SLOW") && sum > 0) {
@@ -231,17 +296,29 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
         shot.clear();
     }
 #endif
-    SDL_UpdateTexture(texture, nullptr, data, w * 4);
-    pace.drawn();
-    Waiting waiting(ctx);
-    SDL_RenderCopy(renderer, texture, nullptr, nullptr);
-    SDL_RenderPresent(renderer);
+    double extra = 0;
+    if (direct) {
+        pace.drawn();
+        {
+            Waiting waiting(ctx);
+            screenWait();
+        }
+        auto from = Pace::Clock::now();
+        screenShow((const uint32_t *) data);
+        extra = Pace::ms(Pace::Clock::now() - from);
+    } else {
+        SDL_UpdateTexture(texture, nullptr, data, w * 4);
+        pace.drawn();
+        Waiting waiting(ctx);
+        SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+        SDL_RenderPresent(renderer);
+    }
 #ifdef __SWITCH__
-    static bool shown;
-    if (!shown) note("first picture shown");
-    shown = true;
+    static int shown;
+    if (shown < 1000 && ++shown == 1) note("first picture shown");
+    if (shown == 120 && direct) unlink(TRYING);
 #endif
-    pace.shown();
+    pace.shown(extra);
 }
 
 jobject SM_io_github_lucasstml_towerrogue_ui_Console_keyboard_java_lang_String_java_lang_String_int_R_java_lang_String(jcontext ctx, jobject hint, jobject old, jint max) {
@@ -268,21 +345,23 @@ jobject SM_io_github_lucasstml_towerrogue_ui_Console_keyboard_java_lang_String_j
     return good ? (jobject) stringFromNative(ctx, answer.c_str()) : nullptr;
 }
 
-void tidyHeap(jcontext ctx);
+void tidyHeap(jcontext ctx, bool visible);
 
 void SM_io_github_lucasstml_towerrogue_ui_Console_tidy(jcontext ctx) {
     pace.report();
-    tidyHeap(ctx);
-    pace.quiet = 180;
-    pace.counting = false;
+    tidyHeap(ctx, false);
+    pace.changed();
 }
 
 void SM_io_github_lucasstml_towerrogue_ui_Console_breathe(jcontext ctx) {
-    tidyHeap(ctx);
+    tidyHeap(ctx, true);
 }
 
 void SM_io_github_lucasstml_towerrogue_ui_Console_close(jcontext ctx) {
     pace.report();
+#ifndef __SWITCH__
+    presentReport();
+#endif
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
@@ -301,24 +380,77 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_releaseFiles(jcontext ctx) {
 
 // ---- sound
 
+}
+
+std::atomic_int soundGaps; // Times the game had no sound ready
+
+/// Sound waiting for the speakers. SDL's own queue is served by a thread that on this console gets the lowest priority on
+/// the game's core: with a lot going on it came too late again and again, which sounds like a loud rattle. This way the
+/// thread gets its proper place, and a gap fades out and in instead of cracking.
+static struct Speaker {
+    std::mutex lock;
+    std::vector<int16_t> ring = std::vector<int16_t>(1 << 16);
+    size_t from = 0, count = 0; // In samples
+    int channels = 2;
+    float level = 0;
+    int16_t held[8]{};
+
+    void add(const int16_t *s, size_t n) {
+        std::lock_guard guard(lock);
+        n = std::min(n, ring.size() - count);
+        for (size_t i = 0; i < n; i++) ring[(from + count + i) % ring.size()] = s[i];
+        count += n;
+    }
+
+    size_t waiting() {
+        std::lock_guard guard(lock);
+        return count;
+    }
+
+    void take(int16_t *out, int n) {
+        std::lock_guard guard(lock);
+        bool gap = false;
+        for (int i = 0; i + channels <= n; i += channels) {
+            bool some = count >= (size_t) channels;
+            if (some) {
+                for (int c = 0; c < channels; c++) held[c] = ring[(from + c) % ring.size()];
+                from = (from + channels) % ring.size(), count -= channels;
+            } else gap |= level == 1;
+            level = some ? std::min(1.0f, level + 1 / 256.0f) : std::max(0.0f, level - 1 / 256.0f);
+            for (int c = 0; c < channels; c++) out[i + c] = (int16_t) ((float) held[c] * level);
+        }
+        soundGaps += gap;
+    }
+} speaker;
+
+static void feed(void *, Uint8 *out, int bytes) {
+    static thread_local bool placed;
+    if (!placed) threadRole(Role::Sound);
+    placed = true;
+    speaker.take((int16_t *) out, bytes / 2);
+}
+
+extern "C" {
+
 jbool SM_javax_sound_sampled_SourceDataLine_open_int_int_R_boolean(jcontext ctx, jint rate, jint channels) {
 #ifndef __SWITCH__
     if (getenv("PAD_SCRIPT")) SDL_SetHint(SDL_HINT_AUDIODRIVER, "dummy");
 #endif
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) return false;
     SDL_AudioSpec want{};
-    want.freq = rate, want.format = AUDIO_S16LSB, want.channels = (Uint8) channels, want.samples = 1024;
+    want.freq = rate, want.format = AUDIO_S16LSB, want.channels = (Uint8) channels, want.samples = 1024, want.callback = feed;
+    speaker.channels = std::clamp(channels, 1, 8);
     audio = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
     note("sound: %s", audio ? "ready" : SDL_GetError());
     return audio != 0;
 }
 
 jint SM_javax_sound_sampled_SourceDataLine_queued_R_int(jcontext ctx) {
-    return (jint) SDL_GetQueuedAudioSize(audio);
+    return (jint) speaker.waiting() * 2;
 }
 
 void SM_javax_sound_sampled_SourceDataLine_queue_Array1_byte_int_int(jcontext ctx, jobject bytes, jint off, jint n) {
-    SDL_QueueAudio(audio, (char *) ((jarray) NULL_CHECK(bytes))->data + off, n);
+    speaker.add((const int16_t *) ((char *) ((jarray) NULL_CHECK(bytes))->data + off), n / 2);
 }
 
 void SM_javax_sound_sampled_SourceDataLine_start0(jcontext ctx) {

@@ -9,5 +9,5 @@ void inParallel(int n, const std::function<void(int)> &piece);
 void endHelpers();
 
 /// What a thread does decides how soon it gets the processor when several want it.
-enum class Role { Sound, Game, Helper, Collector, Background };
+enum class Role { Sound, Game, Helper, Collector, Background, Presenter };
 void threadRole(Role role);

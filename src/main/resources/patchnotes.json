@@ -1,5 +1,39 @@
 [
  {
+  "version": "3.2.10",
+  "date": "2026-12-23",
+  "title": {
+   "en": "Steadier battles",
+   "pt": "Batalhas mais estáveis"
+  },
+  "sections": [
+   {
+    "kind": "change",
+    "en": [
+     "Pictures reach the screen a shorter way that leaves the graphics chip idle, and the game already works on the next one meanwhile: fewer dropped frames for less battery.",
+     "The art of enemies, towers and shots is read ahead of time, not when they first walk in.",
+     "The processor stays at its normal speed and only speeds up for battles that really need it, so the console stays cooler.",
+     "No more memory pauses at the end of most waves."
+    ],
+    "pt": [
+     "As imagens chegam à tela por um caminho mais curto, que deixa o chip gráfico parado, e o jogo já trabalha na próxima enquanto isso: menos quedas de quadros gastando menos bateria.",
+     "A arte dos inimigos, torres e tiros é carregada antes, e não quando eles aparecem pela primeira vez.",
+     "O processador fica na velocidade normal e só acelera nas batalhas que precisam mesmo, então o console esquenta menos.",
+     "Sem pausas de memória no fim da maioria das ondas."
+    ]
+   },
+   {
+    "kind": "fix",
+    "en": [
+     "The sound could run dry again and again in heavy moments, which is heard as a rattle. It now gets the processor in time, and a gap fades instead of cracking."
+    ],
+    "pt": [
+     "O som podia falhar várias vezes seguidas em momentos pesados, o que soa como um chiado. Agora ele recebe o processador a tempo, e uma falha some suavemente em vez de estalar."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.9",
   "date": "2026-12-22",
   "title": {

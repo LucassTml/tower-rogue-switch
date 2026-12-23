@@ -31,6 +31,16 @@ static int sampleCount;
 
 // JPROF=file: the Java methods running at each sample, outermost first
 static const char *stacks[60000][40];
+static bool slowSample[60000];
+
+/// JSLOW=ms: only the samples taken during pictures that needed longer than that.
+void pictureDone(double ms) {
+    static int from;
+    static const double limit = getenv("JSLOW") ? atof(getenv("JSLOW")) : -1;
+    int to = std::min(sampleCount, 60000);
+    if (ms > limit) for (int i = from; i < to; i++) slowSample[i] = true;
+    from = to;
+}
 
 static void sampleJava(int, siginfo_t *, void *) {
     auto ctx = getThreadContext();
@@ -57,6 +67,7 @@ static void profile() {
         if (auto name = getenv("JPROF")) {
             FILE *j = fopen(name, "w");
             for (int i = 0; i < std::min(sampleCount, 60000); i++) {
+                if (getenv("JSLOW") && !slowSample[i]) continue;
                 for (auto m : stacks[i]) if (m) fprintf(j, "%s;", m);
                 fputc('\n', j);
             }

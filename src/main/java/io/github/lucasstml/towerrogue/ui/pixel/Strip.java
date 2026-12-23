@@ -19,7 +19,7 @@ public final class Strip {
     final int[][] px;
     private final BufferedImage[] images;
     private final Map<Integer, BufferedImage> tinted = new HashMap<>();
-    private Strip outline;
+    private volatile Strip outline;
 
     private Strip(int fw, int fh, int[][] px) {
         this.fw = fw;
@@ -46,7 +46,9 @@ public final class Strip {
 
     /** The strip of a sprite file, or null when the file does not exist. */
     public static Strip load(String name, int frameWidth) {
-        if (CACHE.containsKey(name)) return CACHE.get(name);
+        synchronized (CACHE) {
+            if (CACHE.containsKey(name)) return CACHE.get(name);
+        }
         Sprites.Sprite s = Sprites.get(name, frameWidth);
         Strip out = null;
         if (s != null) {
@@ -54,23 +56,35 @@ public final class Strip {
             for (int i = 0; i < px.length; i++) px[i] = s.frame(i).getRGB(0, 0, s.fw(), s.fh(), null, 0, s.fw());
             out = new Strip(s.fw(), s.fh(), px);
         }
-        CACHE.put(name, out);
+        synchronized (CACHE) {
+            if (CACHE.containsKey(name)) return CACHE.get(name);
+            CACHE.put(name, out);
+        }
         return out;
     }
 
     /** A strip painted by code at art resolution: the stand-in for a missing file. */
     public static Strip paint(String key, int fw, int fh, int frames, BiConsumer<Graphics2D, Integer> painter) {
-        return CACHE.computeIfAbsent("~" + key, k -> {
-            int[][] px = new int[frames][];
-            for (int i = 0; i < frames; i++) {
-                BufferedImage img = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D g = img.createGraphics();
-                painter.accept(g, i);
-                g.dispose();
-                px[i] = img.getRGB(0, 0, fw, fh, null, 0, fw);
-            }
-            return new Strip(fw, fh, px);
-        });
+        synchronized (CACHE) {
+            if (CACHE.containsKey("~" + key)) return CACHE.get("~" + key);
+        }
+        Strip made = painted(fw, fh, frames, painter);
+        synchronized (CACHE) {
+            CACHE.put("~" + key, made);
+        }
+        return made;
+    }
+
+    private static Strip painted(int fw, int fh, int frames, BiConsumer<Graphics2D, Integer> painter) {
+        int[][] px = new int[frames][];
+        for (int i = 0; i < frames; i++) {
+            BufferedImage img = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = img.createGraphics();
+            painter.accept(g, i);
+            g.dispose();
+            px[i] = img.getRGB(0, 0, fw, fh, null, 0, fw);
+        }
+        return new Strip(fw, fh, px);
     }
 
     public int frameAt(double time, double fps) {
@@ -86,8 +100,9 @@ public final class Strip {
     public BufferedImage image(int frame) {
         int k = Math.floorMod(frame, frames);
         if (images[k] == null) {
-            images[k] = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_ARGB);
-            images[k].setRGB(0, 0, fw, fh, px[k], 0, fw);
+            BufferedImage made = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_ARGB);
+            made.setRGB(0, 0, fw, fh, px[k], 0, fw);
+            images[k] = made; // Only when finished: art is also loaded in the background
         }
         return images[k];
     }

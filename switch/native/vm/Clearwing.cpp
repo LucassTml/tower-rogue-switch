@@ -292,22 +292,6 @@ void instMultiANewArray(jcontext ctx, jtype *&sp, jclass type, int dimensionCoun
     (sp++)->o = (jobject) createMultiArray(ctx, type, dimensions);
 }
 
-jint floatCompare(jfloat value1, jfloat value2, jint nanValue) {
-    return floatingCompare(value1, value2, nanValue);
-}
-
-jint doubleCompare(jdouble value1, jdouble value2, jint nanValue) {
-    return floatingCompare(value1, value2, nanValue);
-}
-
-jint longCompare(jlong value1, jlong value2) {
-    if (value1 > value2)
-        return 1;
-    if (value1 < value2)
-        return -1;
-    return 0;
-}
-
 /// UTF-8 to UTF-16; broken input becomes U+FFFD.
 extern "C++" std::u16string utf16(const char *s, size_t length) {
     std::u16string out;

@@ -96,7 +96,7 @@ extern "C" int __wrap___syscall_thread_create(struct __pthread_t **thread, void 
 /// New threads all start with the lowest priority on the first core. A lower number goes first; the game has cores 0 to 2.
 void threadRole(Role role) {
     static std::atomic_int helpers;
-    static const struct { int priority, core; } ROLES[] = { { 0x2B, 1 }, { 0x2C, 0 }, { 0x2D, 0 }, { 0x2E, 2 }, { 0x3B, 2 } };
+    static const struct { int priority, core; } ROLES[] = { { 0x2B, 1 }, { 0x2C, 0 }, { 0x2D, 0 }, { 0x2E, 2 }, { 0x3B, 2 }, { 0x2C, 2 } };
     auto r = ROLES[(int) role];
     if (role == Role::Helper) r.core = 1 + helpers++ % 2;
     svcSetThreadPriority(CUR_THREAD_HANDLE, r.priority);

@@ -537,7 +537,7 @@ void image(const Target &t, const Clip &c, const Picture &s, const Matrix &m, bo
         bool whole = m.a == 1 && m.d == 1 && (!bilinear || (m.e == std::rint(m.e) && m.f == std::rint(m.f)));
         if (whole) {
             int ox = (int) std::floor(x0 + 0.5 - m.e), oy = (int) std::floor(y0 + 0.5 - m.f);
-            if (s.opaque && alpha == 255 && !c.mask && (t.opaque || rule != ATOP) && (long) n * (y1 - y0) > 100000) {
+            if (s.opaque && alpha == 255 && !c.mask && (t.opaque || rule != ATOP) && (long) n * (y1 - y0) > 40000) {
                 inParallel(6, [&](int k) {
                     for (int y = y0 + (y1 - y0) * k / 6, end = y0 + (y1 - y0) * (k + 1) / 6; y < end; y++) {
                         const u32 *from = s.p + (ptrdiff_t) (oy + y - y0) * s.stride + ox;

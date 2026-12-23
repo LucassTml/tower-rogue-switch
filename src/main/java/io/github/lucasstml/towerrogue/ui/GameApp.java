@@ -28,6 +28,7 @@ public final class GameApp {
         Input input = new Input();
         App app = new App(content, input);
         app.applyVolumes();
+        ArtLoader.start(content);
         app.updater.start(app.settings.checkUpdates);
         Audio.start();
         if (app.settings.intro) app.playIntro();

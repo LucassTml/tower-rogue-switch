@@ -291,7 +291,8 @@ final class Battlefield {
     void render(Graphics2D g, double ox, double oy, Focus f, java.util.function.Consumer<PixelBuffer> under,
                 java.util.function.Consumer<PixelBuffer> overlay) {
         PixelBuffer b = board;
-        b.collect();
+        boolean straight = b.collectOnto(g, (int) ox, (int) oy - HEAD);
+        if (!straight) b.collect();
         b.copyFrom(ground);
         for (int x = 0; x < BattleMap.COLS; x++) {
             for (int y = 0; y < BattleMap.ROWS; y++) {
@@ -329,7 +330,8 @@ final class Battlefield {
 
         Object old = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.drawImage(b.image(), (int) ox, (int) oy - HEAD, null);
+        if (straight) b.land();
+        else g.drawImage(b.image(), (int) ox, (int) oy - HEAD, null);
         if (old != null) g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, old);
         fx.renderTexts(g, ox, oy);
     }

@@ -342,9 +342,10 @@ jdouble unboxDouble(jcontext ctx, jobject boxed);
 jbool unboxBoolean(jcontext ctx, jobject boxed);
 
 void instMultiANewArray(jcontext ctx, jtype * &sp, jclass type, int dimensions);
-jint floatCompare(jfloat value1, jfloat value2, jint nanValue);
-jint doubleCompare(jdouble value1, jdouble value2, jint nanValue);
-jint longCompare(jlong value1, jlong value2);
+// Inline: comparing numbers is most of what a battle does
+static inline jint floatCompare(jfloat a, jfloat b, jint nanValue) { return a > b ? 1 : a < b ? -1 : a == b ? 0 : nanValue; }
+static inline jint doubleCompare(jdouble a, jdouble b, jint nanValue) { return a > b ? 1 : a < b ? -1 : a == b ? 0 : nanValue; }
+static inline jint longCompare(jlong a, jlong b) { return a > b ? 1 : a < b ? -1 : 0; }
 
 #define SEMICOLON_RECEPTOR 0
 
@@ -987,7 +988,7 @@ inline void *resolveInterfaceMethod(jcontext ctx, jclass interface, int method, 
 }
 
 inline jobject checkCast(jcontext ctx, jclass type, jobject object) {
-    if (object && !isInstance(ctx, object, type)) CPP_UNLIKELY
+    if (object && (jclass) object->clazz != type && !isInstance(ctx, object, type)) CPP_UNLIKELY
         throwClassCast(ctx);
     return object;
 }
