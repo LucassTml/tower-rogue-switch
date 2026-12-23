@@ -115,12 +115,7 @@ static void presenter() {
 bool screenOpen(int w, int h) {
     width = w, height = h;
     if (w % 16 || h % 8 || !create()) return false;
-    try {
-        std::thread(presenter).detach(); // Until the system ends the program
-    } catch (...) {
-        note("no presenter thread");
-        abort();
-    }
+    new std::thread(presenter); // Runs until the system ends the program. Never detach a thread: the console cannot, and the failure ends the game
     return true;
 }
 

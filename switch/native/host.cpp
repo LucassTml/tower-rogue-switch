@@ -21,6 +21,7 @@
 #include <switch.h>
 #include <unistd.h>
 static PadState pad;
+void atomicFlush(FILE *f);
 static const char *TRYING = "sdmc:/switch/TwiceCursed/screen.try";
 #endif
 
@@ -191,15 +192,24 @@ jbool SM_io_github_lucasstml_towerrogue_ui_Console_open_int_int_R_boolean(jconte
     }
 #endif
 #ifdef __SWITCH__
-    // Should the plain way to the screen ever fail, the next start goes through SDL as before 3.2.10; so does holding Minus.
+    // Should the plain way to the screen ever fail, all later starts of this build go through SDL as before 3.2.10; so does holding Minus.
+    static const char BUILD[] = __DATE__ " " __TIME__;
     padUpdate(&pad);
-    bool failed = !access(TRYING, F_OK);
-    if (failed) note("the last start did not get to show pictures");
+    char tried[sizeof BUILD]{};
+    if (FILE *f = fopen(TRYING, "r")) {
+        fread(tried, 1, sizeof tried - 1, f);
+        fclose(f);
+    }
+    bool failed = !strcmp(tried, BUILD);
+    if (failed) note("an earlier start did not get to show pictures");
     if (!failed && !(padGetButtons(&pad) & HidNpadButton_Minus)) {
-        if (FILE *f = fopen(TRYING, "w")) fclose(f);
+        if (FILE *f = fopen(TRYING, "w")) {
+            fputs(BUILD, f);
+            atomicFlush(f);
+            fclose(f);
+        }
         direct = screenOpen(w, h);
     }
-    if (!direct) unlink(TRYING);
 #else
     direct = screenOpen(w, h);
 #endif
@@ -316,7 +326,7 @@ void SM_io_github_lucasstml_towerrogue_ui_Console_show_Array1_int_int_int(jconte
 #ifdef __SWITCH__
     static int shown;
     if (shown < 1000 && ++shown == 1) note("first picture shown");
-    if (shown == 120 && direct) unlink(TRYING);
+    if (shown == 10 && direct) unlink(TRYING);
 #endif
     pace.shown(extra);
 }

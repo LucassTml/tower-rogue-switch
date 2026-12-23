@@ -1,5 +1,26 @@
 [
  {
+  "version": "3.2.11",
+  "date": "2026-12-23",
+  "title": {
+   "en": "Opens again",
+   "pt": "Abre de novo"
+  },
+  "sections": [
+   {
+    "kind": "fix",
+    "en": [
+     "3.2.10 closed with an error at the start unless Minus was held.",
+     "If the new way to the screen ever fails, the game goes back to the old one by itself."
+    ],
+    "pt": [
+     "A 3.2.10 fechava com um erro ao abrir, a menos que você segurasse Menos.",
+     "Se o novo caminho até a tela falhar, o jogo volta sozinho para o antigo."
+    ]
+   }
+  ]
+ },
+ {
   "version": "3.2.10",
   "date": "2026-12-23",
   "title": {
